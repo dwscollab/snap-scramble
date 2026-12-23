@@ -1,0 +1,269 @@
+/* Snap Scramble: instant-film prints on a bold occasion background.
+   Themes: road (default), party, night, and the After Dark prototype theme. */
+:root {
+	color-scheme: light;
+	--bg: #0f5257;
+	--bg2: #0b3f43;
+	--ink: #fffaf0;
+	--muted: #cfe6e3;
+	--card: #fffaf0;
+	--card-ink: #1d2a2b;
+	--card-muted: #5b6b6c;
+	--line: rgba(255, 255, 255, 0.18);
+	--accent: #ffb238;
+	--accent-ink: #2a1800;
+	--danger: #ff6b5b;
+	--ok: #7ee0a1;
+	--paper: #fbf8f1;
+	--radius: 18px;
+	--shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+	--safe-b: env(safe-area-inset-bottom, 0px);
+	--safe-t: env(safe-area-inset-top, 0px);
+	font-family: Rubik, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+:root[data-theme='party'] {
+	--bg: #e2483d;
+	--bg2: #c23a31;
+	--muted: #ffe0db;
+	--accent: #ffd23f;
+	--accent-ink: #2a1d00;
+	--line: rgba(255, 255, 255, 0.22);
+}
+:root[data-theme='night'] {
+	--bg: #1f2547;
+	--bg2: #171c38;
+	--muted: #c7cbe8;
+	--accent: #ffb238;
+}
+:root[data-afterdark='on'] {
+	color-scheme: dark;
+	--bg: #0d0b10;
+	--bg2: #17131c;
+	--ink: #f4eef8;
+	--muted: #b9adc6;
+	--card: #1f1a26;
+	--card-ink: #f4eef8;
+	--card-muted: #b9adc6;
+	--line: rgba(255, 255, 255, 0.14);
+	--accent: #ff4fa3;
+	--accent-ink: #1a0010;
+	--paper: #f3efe8;
+}
+
+* {
+	box-sizing: border-box;
+	min-width: 0;
+}
+html,
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font-size: 17px;
+	line-height: 1.45;
+	-webkit-text-size-adjust: 100%;
+	-webkit-tap-highlight-color: transparent;
+	overflow-x: clip;
+}
+body {
+	min-height: 100dvh;
+	background:
+		radial-gradient(1200px 600px at 110% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+		linear-gradient(180deg, var(--bg), var(--bg2));
+	background-attachment: fixed;
+}
+h1,
+h2,
+h3 {
+	line-height: 1.05;
+	margin: 0 0 0.4em;
+	font-weight: 800;
+	letter-spacing: -0.01em;
+}
+h1 {
+	font-size: clamp(34px, 9vw, 52px);
+}
+h2 {
+	font-size: 24px;
+}
+h3 {
+	font-size: 19px;
+}
+p {
+	margin: 0 0 0.8em;
+}
+a {
+	color: inherit;
+}
+.muted {
+	color: var(--muted);
+}
+.small {
+	font-size: 14px;
+}
+.wrap {
+	max-width: 640px;
+	margin: 0 auto;
+	padding: calc(16px + var(--safe-t)) 16px calc(110px + var(--safe-b));
+}
+.stack > * + * {
+	margin-top: 12px;
+}
+.row {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+.spread {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 10px;
+}
+.panel {
+	background: var(--card);
+	color: var(--card-ink);
+	border-radius: var(--radius);
+	padding: 16px;
+	box-shadow: var(--shadow);
+}
+.panel .muted {
+	color: var(--card-muted);
+}
+.btn {
+	appearance: none;
+	border: 0;
+	border-radius: 999px;
+	min-height: 48px;
+	padding: 12px 22px;
+	font: 700 17px/1.1 Rubik, system-ui, sans-serif;
+	background: var(--accent);
+	color: var(--accent-ink);
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	text-decoration: none;
+	touch-action: manipulation;
+}
+.btn.ghost {
+	background: transparent;
+	color: inherit;
+	box-shadow: inset 0 0 0 2px currentColor;
+}
+.btn.quiet {
+	background: color-mix(in srgb, currentColor 12%, transparent);
+	color: inherit;
+}
+.btn.danger {
+	background: var(--danger);
+	color: #fff;
+}
+.btn.block {
+	width: 100%;
+}
+.btn.small {
+	min-height: 40px;
+	padding: 8px 14px;
+	font-size: 15px;
+}
+.btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.btn:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+label:focus-within {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+input[type='text'],
+input[type='email'],
+input[type='search'],
+textarea,
+select {
+	width: 100%;
+	font: 500 17px Rubik, system-ui, sans-serif;
+	padding: 12px 14px;
+	border-radius: 12px;
+	border: 2px solid color-mix(in srgb, var(--card-ink) 18%, transparent);
+	background: color-mix(in srgb, var(--card) 92%, var(--card-ink));
+	color: var(--card-ink);
+	min-height: 48px;
+}
+label.field {
+	display: block;
+	font-weight: 700;
+	font-size: 15px;
+}
+label.field > span {
+	display: block;
+	margin-bottom: 6px;
+}
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.chip {
+	border: 2px solid color-mix(in srgb, var(--card-ink) 22%, transparent);
+	background: transparent;
+	color: inherit;
+	border-radius: 999px;
+	padding: 8px 14px;
+	font: 600 15px Rubik, system-ui, sans-serif;
+	min-height: 44px;
+	cursor: pointer;
+}
+.chip[aria-pressed='true'],
+.chip[aria-checked='true'] {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-ink);
+}
+.chip:disabled {
+	opacity: 0.45;
+}
+.badge {
+	display: inline-block;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.badge.accent {
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+.notice {
+	border-radius: 14px;
+	padding: 12px 14px;
+	background: color-mix(in srgb, var(--accent) 22%, transparent);
+	font-size: 15px;
+}
+.hand {
+	font-family: Caveat, 'Comic Sans MS', cursive;
+	font-weight: 700;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

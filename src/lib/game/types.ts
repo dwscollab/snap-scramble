@@ -1,0 +1,169 @@
+// Shared shapes for every backend (mock and Supabase) and the server routes.
+
+export type Rating = 'family' | 'teen' | '21plus' | '18plus';
+export type Occasion = 'party' | 'road_trip' | 'night_out' | 'weekend' | 'solo';
+export type PromptType = 'object' | 'place' | 'group' | 'creative' | 'find_fast';
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type Judging = 'ai_votes' | 'votes' | 'ai_only';
+export type PresetId = 'none' | 'warm' | 'faded' | 'bw' | 'punchy';
+export type Verdict = 'pass' | 'unsure' | 'fail';
+export type PhotoStatus = 'judging' | 'pass' | 'fail' | 'voting' | 'host';
+export type GameStatus = 'lobby' | 'live' | 'favorites' | 'ended';
+
+export interface Place {
+	name: string;
+	lat: number;
+	lng: number;
+	radiusKm: number;
+	placeId?: string;
+}
+
+/** A prompt in the library or in a game's list. */
+export interface Prompt {
+	id: string;
+	text: string;
+	rating: Rating;
+	occasions: Occasion[];
+	type: PromptType;
+	difficulty: Difficulty;
+	/** 'anywhere', 'destination' (tied to the game's destination at setup) or a fixed place. */
+	location: 'anywhere' | 'destination' | Place;
+	lightningOk?: boolean;
+	involvesPeople?: boolean;
+	passengersOnly?: boolean;
+	source: 'library' | 'ai' | 'host';
+	pack: string;
+	placeholder?: boolean;
+}
+
+/** A prompt inside a game, with its place resolved. */
+export interface GamePrompt extends Omit<Prompt, 'location'> {
+	place: Place | null;
+	points: number;
+}
+
+export interface Character {
+	id: string;
+	name: string;
+	tier: Rating;
+	role: string;
+	voice: string;
+	vocabulary: string[];
+	lines: Record<HostEvent, string[]>;
+}
+
+export type HostEvent =
+	| 'game_start'
+	| 'prompt_drop'
+	| 'hint'
+	| 'nudge'
+	| 'photo_pass'
+	| 'photo_vote'
+	| 'photo_fail'
+	| 'time_warning'
+	| 'lead_change'
+	| 'recap';
+
+export interface GameSettings {
+	title: string;
+	occasion: Occasion;
+	rating: Rating;
+	packs: string[];
+	promptCount: number;
+	timerMinutes: number | null;
+	hostPlays: boolean;
+	judging: Judging;
+	characterId: string;
+	destination: Place | null;
+	afterDark: boolean;
+}
+
+export interface Game extends GameSettings {
+	id: string;
+	code: string;
+	hostId: string;
+	status: GameStatus;
+	prompts: GamePrompt[];
+	createdAt: number;
+	startedAt: number | null;
+	endsAt: number | null;
+	endedAt: number | null;
+}
+
+export interface Player {
+	id: string;
+	gameId: string;
+	nickname: string;
+	preset: PresetId;
+	isHost: boolean;
+	isBot?: boolean;
+	joinedAt: number;
+	/** In adult games: the player's own 18+/21+ and photo-sharing statement. */
+	consentAt?: number | null;
+}
+
+export interface PhotoLocation {
+	lat: number;
+	lng: number;
+	accuracy: number | null;
+	source: 'gps' | 'exif' | 'demo';
+	at: number;
+}
+
+export interface Photo {
+	id: string;
+	gameId: string;
+	playerId: string;
+	promptId: string;
+	createdAt: number;
+	/** Storage keys: the preset version shown in the game, and the unfiltered original. */
+	key: string;
+	originalKey: string;
+	preset: PresetId;
+	location: PhotoLocation | null;
+	placeName: string | null;
+	/** 'in' / 'out' for place prompts, null for anywhere prompts or no location. */
+	placeCheck: 'in' | 'out' | 'unknown' | null;
+	judge: { verdict: Verdict; reason: string } | null;
+	challenged: boolean;
+	hostRuling: 'pass' | 'fail' | null;
+	status: PhotoStatus;
+}
+
+export interface Vote {
+	photoId: string;
+	playerId: string;
+	approve: boolean;
+}
+
+export interface Favorite {
+	playerId: string;
+	photoId: string;
+}
+
+export interface HostLine {
+	id: string;
+	at: number;
+	event: HostEvent;
+	text: string;
+}
+
+export interface GameSnapshot {
+	game: Game;
+	players: Player[];
+	photos: Photo[];
+	votes: Vote[];
+	favorites: Favorite[];
+	lines: HostLine[];
+}
+
+export interface ScoreRow {
+	playerId: string;
+	nickname: string;
+	base: number;
+	firstBonus: number;
+	favoriteVotes: number;
+	favoritePoints: number;
+	total: number;
+	completed: number;
+}
