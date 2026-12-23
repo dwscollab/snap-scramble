@@ -37,11 +37,11 @@
 	}
 	p {
 		margin: 0;
-		font-size: 16px;
+		font-size: 1rem;
 	}
 	strong {
 		display: block;
-		font-size: 13px;
+		font-size: 0.8125rem;
 		color: var(--muted);
 	}
 </style>

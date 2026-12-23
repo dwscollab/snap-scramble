@@ -125,7 +125,7 @@
 	{:else}
 		<div class="drawn" bind:this={box} role="region" aria-label="Map of photos">
 			{#if bounds}
-				<svg width={width} height={height} viewBox="0 0 {width} {height}">
+				<svg width={width} height={height} viewBox="0 0 {width} {height}" aria-label="Drawn map with {pinned.length} photo pins">
 					<defs>
 						<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
 							<path d="M28 0H0V28" fill="none" stroke="currentColor" stroke-opacity="0.12" />
@@ -143,8 +143,8 @@
 					{/if}
 					{#each pinned as p, i (p.id)}
 						{const c = $derived(xy(p.location!.lat, p.location!.lng))}
-						<g class="pin" transform="translate({c.x},{c.y})" role="button" tabindex="0" aria-label="Photo: {captionFor(p)}" onclick={() => (selected = p)} onkeydown={(e) => e.key === 'Enter' && (selected = p)}>
-							<circle r="14" fill="var(--accent)" stroke="#fff" stroke-width="3" />
+						<g class="pin" transform="translate({c.x},{c.y})" role="button" tabindex="0" aria-label="{i + 1}: {captionFor(p)} by {byFor(p)}" onclick={() => (selected = p)} onkeydown={(e) => e.key === 'Enter' && (selected = p)}>
+							<circle r="22" fill="transparent" /><circle r="14" fill="var(--accent)" stroke="#fff" stroke-width="3" />
 							<text y="5" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-ink)">{i + 1}</text>
 						</g>
 					{/each}
@@ -160,7 +160,7 @@
 	{#if selected}
 		<div class="pop" role="dialog" aria-label="Photo">
 			<InstantPrint src={urlFor(selected)} caption={captionFor(selected)} by={byFor(selected)} stamp={selected.placeName ?? ''} width={220} tilt={-2} />
-			<button class="btn small quiet close" onclick={() => (selected = null)}>Close</button>
+			<button class="btn small close" onclick={() => (selected = null)} {@attach (el) => el.focus()}>Close</button>
 		</div>
 	{/if}
 </div>

@@ -1,5 +1,9 @@
 <script lang="ts">
 	// A generic instant-film print: square photo, white frame, wide caption strip.
+	// Captions use the regular typeface; the handwriting face is only a short
+	// accent (the player's name) at a readable size.
+	import type { Snippet } from 'svelte';
+
 	let {
 		src = '',
 		caption = '',
@@ -8,6 +12,9 @@
 		tilt = 0,
 		width = 260,
 		status = null,
+		decorative = false,
+		pressed,
+		art,
 		onclick
 	}: {
 		src?: string;
@@ -17,11 +24,18 @@
 		tilt?: number;
 		width?: number | string;
 		status?: 'pass' | 'fail' | 'voting' | 'judging' | 'host' | null;
+		/** Purely visual (hidden from screen readers). */
+		decorative?: boolean;
+		/** Favorite toggles: shown as a pressed button. */
+		pressed?: boolean;
+		/** Drawn picture instead of a photo (decorative prints). */
+		art?: Snippet;
 		onclick?: () => void;
 	} = $props();
 
 	const labels: Record<string, string> = { voting: 'Vote', judging: 'Judging', host: 'Host call', fail: 'Didn\'t count' };
 	const w = $derived(typeof width === 'number' ? `${width}px` : width);
+	const alt = $derived([caption && `Photo for "${caption}"`, by && `by ${by}`, stamp].filter(Boolean).join(', ') || 'Photo');
 </script>
 
 <svelte:element
@@ -30,26 +44,33 @@
 	style="--w:{w}; --tilt:{tilt}deg"
 	{onclick}
 	type={onclick ? 'button' : undefined}
-	role={onclick ? undefined : 'figure'}
-	aria-label={onclick ? `${caption} by ${by}` : undefined}
+	aria-hidden={decorative ? 'true' : undefined}
+	aria-pressed={onclick && pressed !== undefined ? pressed : undefined}
 >
 	<div class="photo">
-		{#if src}
-			<img {src} alt={caption ? `Photo for: ${caption}` : 'Photo'} loading="lazy" />
+		{#if art}
+			{@render art()}
+		{:else if src}
+			<img {src} alt={onclick ? '' : alt} loading="lazy" />
+			{#if onclick}<span class="sr-only">Photo:</span>{/if}
 		{:else}
-			<div class="developing" aria-hidden="true"></div>
+			<div class="developing" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : 'Photo developing'}><span>Developing…</span></div>
 		{/if}
 		{#if status && status !== 'pass'}
 			<span class="tag {status}">{labels[status]}</span>
 		{/if}
 	</div>
-	<figcaption>
-		<span class="hand cap">{caption}</span>
-		<span class="meta">
-			{#if by}<span class="hand by">{by}</span>{/if}
-			{#if stamp}<span class="stamp">{stamp}</span>{/if}
-		</span>
-	</figcaption>
+	{#if caption || by || stamp}
+		<figcaption>
+			{#if caption}<span class="cap">{caption}</span>{/if}
+			{#if by || stamp}
+				<span class="meta">
+					{#if by}<span class="hand by">{by}</span>{/if}
+					{#if stamp}<span class="stamp">{stamp}</span>{/if}
+				</span>
+			{/if}
+		</figcaption>
+	{/if}
 </svelte:element>
 
 <style>
@@ -60,7 +81,7 @@
 		margin: 0;
 		padding: 5% 5% 0;
 		background: var(--paper);
-		color: #2b2b2b;
+		color: var(--paper-ink);
 		border: 0;
 		border-radius: 3px;
 		box-shadow:
@@ -74,6 +95,7 @@
 	}
 	button.print {
 		cursor: pointer;
+		min-height: 44px;
 	}
 	button.print:active {
 		transform: rotate(0deg) scale(0.98);
@@ -81,20 +103,28 @@
 	.photo {
 		position: relative;
 		aspect-ratio: 1;
-		background: #222;
+		background: #3b3632;
 		overflow: hidden;
 	}
+	.photo :global(svg),
 	img {
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 		display: block;
+	}
+	img {
 		animation: develop 1.4s ease-out;
 	}
 	.developing {
 		width: 100%;
 		height: 100%;
-		background: linear-gradient(135deg, #3a3530, #6b625a, #3a3530);
+		display: grid;
+		place-items: center;
+		color: #f3efe8;
+		font-size: 0.875rem;
+		font-weight: 600;
+		background: linear-gradient(135deg, #3a3530, #5d554e, #3a3530);
 		background-size: 300% 300%;
 		animation: shimmer 2s ease-in-out infinite;
 	}
@@ -115,43 +145,52 @@
 		position: absolute;
 		top: 8px;
 		left: 8px;
-		font: 700 12px Rubik, sans-serif;
+		font-weight: 700;
+		font-size: 0.8125rem;
 		padding: 4px 8px;
 		border-radius: 999px;
 		background: #ffd23f;
 		color: #2a1d00;
 	}
 	.tag.fail {
-		background: #444;
+		background: #2b2b2b;
 		color: #fff;
 	}
 	.tag.judging {
-		background: rgba(255, 255, 255, 0.85);
+		background: #fff;
+		color: #2b2b2b;
 	}
 	figcaption {
 		display: grid;
 		gap: 2px;
 		padding: 8px 2px 10px;
-		min-height: 22%;
 	}
 	.cap {
-		font-size: calc(var(--w) * 0.075);
-		font-size: clamp(15px, 1.05em, 24px);
-		line-height: 1.05;
+		font-weight: 600;
+		font-size: 0.9375rem;
+		line-height: 1.2;
+		overflow-wrap: anywhere;
 	}
 	.meta {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 6px;
+		gap: 2px 8px;
 		align-items: baseline;
 	}
 	.by {
-		color: #8a3b2e;
-		font-size: 17px;
+		color: #7a2e22;
+		font-size: 1.25rem;
+		line-height: 1.1;
 	}
 	.stamp {
-		font: 600 11px Rubik, sans-serif;
-		color: #7b746a;
-		text-align: right;
+		font-weight: 500;
+		font-size: 0.8125rem;
+		color: var(--paper-muted);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.print {
+			transform: none;
+		}
 	}
 </style>

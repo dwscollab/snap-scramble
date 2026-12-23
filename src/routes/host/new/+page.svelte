@@ -143,8 +143,10 @@
 	}
 </script>
 
+<svelte:head><title>Set up a hunt · Snap Scramble</title></svelte:head>
+
 <main class="wrap stack">
-	<a class="back small" href={resolve('/')}>Back</a>
+	<a class="textlink" href={resolve('/')}>Back to start</a>
 	<h1>Set up a hunt</h1>
 
 	{#if services.backend === 'supabase' && signedIn === false}
@@ -197,7 +199,7 @@
 			{/if}
 			<div class="chips">
 				{#each availablePacks as p (p.id)}
-					<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} title={p.blurb}>{p.name}</button>
+					<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} aria-describedby="pack-{p.id}">{p.name}<span class="sr-only" id="pack-{p.id}">{p.blurb}</span></button>
 				{/each}
 			</div>
 		</section>
@@ -236,12 +238,12 @@
 						<span class="ptext">{p.text}{#if p.place}<span class="badge">near {p.place.name}</span>{/if}{#if p.placeholder}<span class="badge">placeholder</span>{/if}</span>
 						<span class="pmeta">{p.points}</span>
 						<button class="btn small quiet" onclick={() => swap(p.id)} aria-label="Swap {p.text}">Swap</button>
-						<button class="btn small quiet" onclick={() => remove(p.id)} aria-label="Remove {p.text}">✕</button>
+						<button class="btn small quiet" onclick={() => remove(p.id)} aria-label="Remove {p.text}"><span aria-hidden="true">✕</span></button>
 					</li>
 				{/each}
 			</ol>
 			<form class="row nowrap" onsubmit={addCustom}>
-				<input type="text" maxlength="100" placeholder="Write your own prompt" bind:value={custom} />
+				<input type="text" maxlength="100" placeholder="Write your own prompt" aria-label="Write your own prompt" bind:value={custom} />
 				<button class="btn small" type="submit" disabled={!custom.trim()}>Add</button>
 			</form>
 			{#if customError}<p class="notice" role="alert">{customError}</p>{/if}
@@ -257,21 +259,6 @@
 </main>
 
 <style>
-	.back {
-		color: var(--muted);
-	}
-	.check {
-		display: flex;
-		gap: 10px;
-		align-items: flex-start;
-		font-size: 15px;
-	}
-	.check input {
-		width: 24px;
-		height: 24px;
-		flex: none;
-		accent-color: var(--accent);
-	}
 	.plist {
 		margin: 0;
 		padding: 0;
@@ -293,17 +280,16 @@
 	.pmeta {
 		font-weight: 700;
 		color: var(--card-muted);
-		font-size: 14px;
+		font-size: 0.875rem;
 	}
 	.nowrap {
 		flex-wrap: nowrap;
 	}
 	.big {
 		min-height: 60px;
-		font-size: 19px;
+		font-size: 1.1875rem;
 	}
 	.sticky {
-		position: sticky;
-		bottom: calc(10px + var(--safe-b));
+		padding-bottom: var(--safe-b);
 	}
 </style>

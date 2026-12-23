@@ -29,6 +29,16 @@ With no keys set, everything runs on one phone: games are saved in the browser, 
 
 Group setup lobby, weekend-apart and solo explorer modes, lightning rounds, forfeit remix (Gemini), player approve/deny of prompts, the end-of-game gallery email (Resend), personal game history across devices, host unlock codes (replacing `#AFTERDARK`), teams (each player is their own team for now), prompts drip-fed by distance, and the shared prompt library filling up from AI and host prompts (the table exists; nothing writes to it yet).
 
+## Accessibility
+
+Built to WCAG 2.2 AA and checked with axe-core in headless Chromium at iPhone size (390 px) on every screen, at 200% text, and in the After Dark theme.
+
+- Text follows the phone's text size: iOS Larger Text (through `-apple-system-body`), Android font scale and browser zoom (all sizes in rem). Layouts wrap instead of clipping at 200%.
+- Contrast: every theme's text, placeholder, disabled and border colors are tested in `src/tests/contrast.test.ts` (4.5:1 for text, 3:1 for borders). Disabled buttons stay readable instead of fading out.
+- Pictures never sit on top of text. Decorative prints are hidden from screen readers; real photos get alt text with the prompt, the player and the place.
+- The handwriting face is only used for short player names at 20 px or more; prompts and captions use the regular typeface.
+- Tap targets are at least 44 by 44 px; focus rings are two-tone so they show on light and dark; dialogs move focus in and close with Escape; page titles change per screen; motion stops with Reduce Motion.
+
 ## Run it
 
 ```bash

@@ -21,16 +21,17 @@
 </script>
 
 {#if isMock}
-	<div class="demo-strip" role="note">
+	<aside class="demo-strip" aria-label="Demo mode">
 		{demoBuild ? 'Demo' : 'Local mode'}: everything stays on this phone. Add demo players to try votes and the leaderboard.
-	</div>
+	</aside>
 {/if}
 
 {@render children()}
 
 <style>
 	.demo-strip {
-		font-size: 13px;
+		display: block;
+		font-size: 0.8125rem;
 		padding: calc(6px + var(--safe-t)) 14px 6px;
 		text-align: center;
 		background: rgba(0, 0, 0, 0.25);

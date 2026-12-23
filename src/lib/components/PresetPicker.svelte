@@ -26,7 +26,8 @@
 <style>
 	.presets {
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+		/* Wraps to fewer columns when the phone's text size is large. */
+		grid-template-columns: repeat(auto-fill, minmax(max(56px, 4.6em), 1fr));
 		gap: 8px;
 	}
 	button {
@@ -35,7 +36,7 @@
 		padding: 4px;
 		border-radius: 12px;
 		color: inherit;
-		font: 600 12px Rubik, sans-serif;
+		font: 600 0.8125rem Rubik, sans-serif;
 		display: grid;
 		gap: 4px;
 		justify-items: center;
@@ -57,5 +58,6 @@
 	.lbl {
 		text-align: center;
 		line-height: 1.1;
+		overflow-wrap: break-word;
 	}
 </style>

@@ -55,8 +55,10 @@
 	}
 </script>
 
+<svelte:head><title>Join {code} · Snap Scramble</title></svelte:head>
+
 <main class="wrap stack">
-	<a class="small muted" href={resolve('/')}>Back</a>
+	<a class="textlink" href={resolve('/')}>Back to start</a>
 	{#if loading}
 		<p>Looking up {code}…</p>
 	{:else if !summary}
@@ -89,16 +91,4 @@
 </main>
 
 <style>
-	.check {
-		display: flex;
-		gap: 10px;
-		align-items: flex-start;
-		font-size: 15px;
-	}
-	.check input {
-		width: 24px;
-		height: 24px;
-		flex: none;
-		accent-color: var(--accent);
-	}
 </style>

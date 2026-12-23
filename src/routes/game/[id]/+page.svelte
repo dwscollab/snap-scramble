@@ -122,6 +122,8 @@
 	}
 </script>
 
+<svelte:head><title>{game ? `${game.title} · Snap Scramble` : 'Snap Scramble'}</title></svelte:head>
+
 {#if session.loading}
 	<main class="wrap"><p>Loading the game…</p></main>
 {:else if session.error || !s || !game}
@@ -135,9 +137,9 @@
 		<header class="spread top">
 			<div>
 				<p class="muted small">{occasions.find((o) => o.id === game.occasion)?.label} · {ratingLabels[game.rating]} · code <strong>{game.code}</strong></p>
-				<h2>{game.title}</h2>
+				<h1 class="title">{game.title}</h1>
 			</div>
-			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]}>{fmt(left)}</span>{/if}
+			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]} role="timer" aria-label="Time left {Math.ceil(left / 60000)} minutes">{fmt(left)}</span>{/if}
 		</header>
 
 		<HostLineBanner lines={s.lines} characterId={game.characterId} />
@@ -153,7 +155,7 @@
 			<section class="panel stack lobby">
 				<h2>Waiting room</h2>
 				<p class="muted">Players join with code</p>
-				<p class="code">{game.code}</p>
+				<p class="code" aria-label="Join code {game.code.split('').join(' ')}">{game.code}</p>
 				{#if qr}<img class="qr" src={qr} alt="QR code to join this game" width="200" height="200" />{/if}
 				<ul class="players">
 					{#each s.players as p (p.id)}<li>{p.nickname}{#if p.isHost}<span class="badge">host</span>{/if}{#if p.isBot}<span class="badge">simulated</span>{/if}</li>{/each}
@@ -177,8 +179,8 @@
 					{#each s.photos.filter((p) => p.status === 'pass') as p (p.id)}
 						{const picked = $derived(myFavs.includes(p.id))}
 						<div class={['fav', { picked }]}>
-							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} onclick={meId && canFavorite(s, meId, p.id) ? () => act((b) => b.toggleFavorite(game.id, meId!, p.id)) : undefined} />
-							{#if picked}<span class="star">Favorite</span>{/if}
+							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} pressed={p.playerId === meId ? undefined : picked} onclick={meId && canFavorite(s, meId, p.id) ? () => act((b) => b.toggleFavorite(game.id, meId!, p.id)) : undefined} />
+							{#if picked}<span class="star" aria-hidden="true">Favorite</span>{/if}
 						</div>
 					{/each}
 				</div>
@@ -193,7 +195,7 @@
 			{#if session.myVotes.length && playing}
 				{const v = $derived(session.myVotes[0])}
 				<section class="panel stack vote">
-					<h3>Does this count?</h3>
+					<h2>Does this count?</h2>
 					<InstantPrint src={session.url(v)} caption={session.promptText(v.promptId)} by={session.nickname(v.playerId)} width={220} />
 					{#if v.judge}<p class="muted small">{v.judge.reason}</p>{/if}
 					<div class="row">
@@ -205,7 +207,7 @@
 			{#if session.hostRulings.length && session.isHost}
 				{const h = $derived(session.hostRulings[0])}
 				<section class="panel stack vote">
-					<h3>Your call, host</h3>
+					<h2>Your call, host</h2>
 					<InstantPrint src={session.url(h)} caption={session.promptText(h.promptId)} by={session.nickname(h.playerId)} width={220} />
 					{#if h.judge}<p class="muted small">{h.judge.reason}</p>{/if}
 					{#if h.playerId === meId}<p class="muted small">This one is yours, so the group should decide. Pass the phone or count it generously.</p>{/if}
@@ -227,7 +229,7 @@
 					<p class="notice">You're running this game. Players' photos show up in the feed and on the map.</p>
 				{:else if game.occasion === 'road_trip' && passenger !== true}
 					<section class="panel stack">
-						<h3>Are you a passenger?</h3>
+						<h2>Are you a passenger?</h2>
 						<p class="muted">Prompts are for passengers only. Drivers keep their eyes on the road.</p>
 						<div class="row">
 							<button class="btn" onclick={() => setPassenger(true)}>I'm a passenger</button>
@@ -241,7 +243,7 @@
 							{const st = $derived(statusOf(p))}
 							<li>
 								<button class={['pcard', { 'done': st === 'pass' }]} onclick={() => (shooting = p)}>
-									<span class="ptext hand">{p.text}</span>
+									<span class="ptext">{p.text}</span>
 									<span class="pmeta">
 										<span class="badge">{p.points} pts</span>
 										{#if p.place}<span class="badge">near {p.place.name}</span>{/if}
@@ -279,7 +281,7 @@
 			{:else if tab === 'map'}
 				<MapView photos={s.photos} destination={game.destination} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
-				<table class="scores">
+				<table class="scores on-card">
 					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>
 					<tbody>
 						{#each session.scores as r, i (r.playerId)}
@@ -303,25 +305,27 @@
 {/if}
 
 <style>
-	.top h2 {
+	.top .title {
 		margin: 0;
+		font-size: 1.625rem;
 	}
 	.clock {
-		font: 800 26px Rubik, sans-serif;
+		font: 800 1.625rem Rubik, sans-serif;
 		background: rgba(0, 0, 0, 0.25);
 		padding: 6px 12px;
 		border-radius: 12px;
 		font-variant-numeric: tabular-nums;
 	}
 	.clock.low {
-		background: var(--danger);
+		background: #fff;
+		color: #8f1d17;
 	}
 	.lobby {
 		text-align: center;
 		justify-items: center;
 	}
 	.code {
-		font: 800 52px Rubik, sans-serif;
+		font: 800 min(3.25rem, 14vw) Rubik, sans-serif;
 		letter-spacing: 0.18em;
 		margin: 0;
 	}
@@ -353,7 +357,7 @@
 		top: calc(6px + var(--safe-t));
 		z-index: 5;
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr));
 		gap: 4px;
 		background: rgba(0, 0, 0, 0.3);
 		backdrop-filter: blur(8px);
@@ -367,7 +371,7 @@
 		min-height: 44px;
 		background: transparent;
 		color: var(--ink);
-		font: 700 15px Rubik, sans-serif;
+		font: 700 0.9375rem Rubik, sans-serif;
 	}
 	.tabs button[aria-pressed='true'] {
 		background: var(--accent);
@@ -395,11 +399,12 @@
 		font: inherit;
 	}
 	.pcard.done {
-		opacity: 0.72;
+		background: color-mix(in srgb, var(--paper) 82%, #7ee0a1);
 	}
 	.ptext {
-		font-size: 24px;
-		line-height: 1.05;
+		font-size: 1.1875rem;
+		font-weight: 700;
+		line-height: 1.2;
 	}
 	.pmeta {
 		display: flex;
@@ -432,7 +437,7 @@
 		background: var(--accent);
 		color: var(--accent-ink);
 		font-weight: 800;
-		font-size: 12px;
+		font-size: 0.75rem;
 		padding: 3px 8px;
 		border-radius: 999px;
 	}

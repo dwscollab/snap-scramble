@@ -33,13 +33,17 @@
 	const minutes = $derived(game?.startedAt && game?.endedAt ? Math.round((game.endedAt - game.startedAt) / 60000) : null);
 </script>
 
+<svelte:head><title>{game ? `Recap · ${game.title}` : 'Recap · Snap Scramble'}</title></svelte:head>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (open = null)} />
+
 {#if session.loading}
 	<main class="wrap"><p>Developing the prints…</p></main>
 {:else if !s || !game}
 	<main class="wrap stack"><h1>Recap not found</h1><a class="btn" href={resolve('/')}>Back to start</a></main>
 {:else}
 	<main class="wrap stack">
-		<p class="muted small">{game.title}{minutes ? ` · ${minutes} minutes` : ''} · {passed.length} photos</p>
+		<p class="muted small">{game.title}{minutes ? ` · ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : ''} · {passed.length} photos</p>
 		<h1>{podium[0] ? `${podium[0].nickname} wins!` : 'Hunt complete'}</h1>
 
 		<section class="podium">
@@ -56,7 +60,7 @@
 		{#if recapLines.length}
 			<section class="panel">
 				<p class="muted small">{getCharacter(game.characterId).name}</p>
-				{#each recapLines as l (l.id)}<p class="hand line">{l.text}</p>{/each}
+				{#each recapLines as l (l.id)}<p class="line">{l.text}</p>{/each}
 				{#if game.occasion === 'night_out' || game.rating === '21plus'}<p><strong>Ride home first.</strong> Book a ride or pick a driver before anyone heads out.</p>{/if}
 			</section>
 		{/if}
@@ -71,7 +75,7 @@
 		<section class="stack">
 			<div class="spread">
 				<h2>The table</h2>
-				<label class="small"><input type="checkbox" bind:checked={showOriginal} /> Without filters</label>
+				<label class="check small"><input type="checkbox" bind:checked={showOriginal} /> <span>Show without filters</span></label>
 			</div>
 			<div class="table">
 				{#each passed as p (p.id)}
@@ -93,7 +97,7 @@
 		<div class="viewer" role="dialog" aria-modal="true" aria-label="Photo">
 			<InstantPrint src={session.url(open, showOriginal)} caption={session.promptText(open.promptId)} by={session.nickname(open.playerId)} stamp={open.placeName ?? ''} width="min(86vw, 420px)" />
 			<p class="small">Press and hold the photo to save it.</p>
-			<button class="btn" onclick={() => (open = null)}>Close</button>
+			<button class="btn" onclick={() => (open = null)} {@attach (el) => el.focus()}>Close</button>
 		</div>
 	{/if}
 {/if}
@@ -106,6 +110,7 @@
 		align-items: end;
 	}
 	.place {
+		overflow-wrap: anywhere;
 		background: var(--card);
 		color: var(--card-ink);
 		border-radius: 14px;
@@ -127,11 +132,12 @@
 		order: 3;
 	}
 	.n {
-		font: 800 28px Rubik, sans-serif;
+		font: 800 1.75rem Rubik, sans-serif;
 	}
 	.line {
-		font-size: 24px;
-		margin: 0 0 4px;
+		font-size: 1.1875rem;
+		font-weight: 600;
+		margin: 0 0 6px;
 	}
 	.center {
 		justify-items: center;

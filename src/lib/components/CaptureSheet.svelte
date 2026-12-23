@@ -20,6 +20,14 @@
 	let preview = $state<HTMLCanvasElement>();
 	let error = $state<string | null>(null);
 	let fix: Promise<PhotoLocation | null> | null = null;
+	let titleEl = $state<HTMLElement>();
+	// Move screen-reader and keyboard focus into the sheet when it opens.
+	$effect(() => {
+		titleEl?.focus();
+	});
+	function onKey(e: KeyboardEvent) {
+		if (e.key === 'Escape' && stage !== 'posting') onclose(false);
+	}
 
 	function armGps(camera: boolean) {
 		fromCamera = camera;
@@ -93,13 +101,15 @@
 	const placeNote = $derived(prompt.place ? `Counts only near ${prompt.place.name} (within about ${tuning.destinationRadiusKm} km).` : null);
 </script>
 
-<div class="sheet" role="dialog" aria-modal="true" aria-label="Shoot a prompt">
-	<div class="inner">
+<svelte:window onkeydown={onKey} />
+
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shoot-title">
+	<div class="inner on-card">
 		<div class="spread">
 			<span class="badge accent">{prompt.difficulty} · {prompt.points} pts</span>
 			<button class="btn small quiet" onclick={() => onclose(false)} disabled={stage === 'posting'}>Cancel</button>
 		</div>
-		<h2 class="hand prompt">{prompt.text}</h2>
+		<h2 class="prompt" id="shoot-title" tabindex="-1" bind:this={titleEl}>{prompt.text}</h2>
 		{#if prompt.involvesPeople}<p class="notice">Ask people before you photograph them.</p>{/if}
 		{#if prompt.passengersOnly}<p class="notice">Passengers only. Drivers keep their eyes on the road.</p>{/if}
 		{#if placeNote}<p class="muted small">{placeNote}</p>{/if}
@@ -118,7 +128,7 @@
 			</div>
 		{:else}
 			<div class="editor">
-				<canvas bind:this={preview} class="preview" aria-label="Photo preview"></canvas>
+				<canvas bind:this={preview} class="preview" aria-label="Preview of your photo with the {presets.find((x) => x.id === edits.preset)?.label} look"></canvas>
 				<div class="chips" role="radiogroup" aria-label="Look">
 					{#each presets as p (p.id)}
 						<button class="chip" role="radio" aria-checked={edits.preset === p.id} onclick={() => (edits.preset = p.id)}>{p.label}</button>
@@ -167,12 +177,13 @@
 		color: var(--card-muted);
 	}
 	.prompt {
-		font-size: 30px;
+		font-size: 1.5rem;
+		line-height: 1.15;
 		margin: 0;
 	}
 	.big {
 		min-height: 64px;
-		font-size: 20px;
+		font-size: 1.25rem;
 	}
 	.editor {
 		display: grid;
@@ -190,14 +201,16 @@
 	}
 	.slider {
 		display: grid;
-		grid-template-columns: 7.5em minmax(0, 1fr);
+		grid-template-columns: minmax(6.5em, auto) minmax(0, 1fr);
+		gap: 8px;
 		align-items: center;
-		font-size: 15px;
+		font-size: 0.9375rem;
 		font-weight: 600;
 	}
 	input[type='range'] {
 		width: 100%;
 		accent-color: var(--accent);
-		min-height: 36px;
+		min-height: 44px;
+		margin: 0;
 	}
 </style>
