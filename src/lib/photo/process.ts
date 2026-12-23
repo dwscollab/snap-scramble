@@ -4,25 +4,100 @@
 // supported). Re-encoding through canvas drops EXIF, so stored files carry no GPS.
 import type { PresetId } from '$lib/game/types';
 
+export type RGB = [number, number, number];
+
 export interface Look {
 	brightness: number; // -1..1
 	contrast: number; // -1..1
 	saturation: number; // -1..1
-	warmth: number; // -1..1
-	fade: number; // 0..1 (lifts blacks)
+	warmth: number; // -1..1 (amber vs blue)
+	tint: number; // -1..1 (green vs magenta)
+	fade: number; // 0..1 (lifts blacks, like aged prints)
+	/** Color added to shadows and to highlights (split toning), in 0..255 steps. */
+	shadows: RGB;
+	highlights: RGB;
 	grayscale: boolean;
+	/** Channel weights for black and white (like a colored lens filter). */
+	bwMix: RGB;
+	grain: number; // 0..1
+	vignette: number; // 0..1
 }
 
-export const presets: { id: PresetId; label: string; look: Look }[] = [
-	{ id: 'none', label: 'Natural', look: { brightness: 0, contrast: 0, saturation: 0, warmth: 0, fade: 0, grayscale: false } },
-	{ id: 'warm', label: 'Warm', look: { brightness: 0.04, contrast: 0.06, saturation: 0.08, warmth: 0.35, fade: 0.05, grayscale: false } },
-	{ id: 'faded', label: 'Faded', look: { brightness: 0.05, contrast: -0.18, saturation: -0.25, warmth: 0.12, fade: 0.22, grayscale: false } },
-	{ id: 'bw', label: 'Black and white', look: { brightness: 0.02, contrast: 0.18, saturation: 0, warmth: 0, fade: 0.06, grayscale: true } },
-	{ id: 'punchy', label: 'Punchy', look: { brightness: 0.02, contrast: 0.25, saturation: 0.35, warmth: 0.05, fade: 0, grayscale: false } }
+const base: Look = {
+	brightness: 0,
+	contrast: 0,
+	saturation: 0,
+	warmth: 0,
+	tint: 0,
+	fade: 0,
+	shadows: [0, 0, 0],
+	highlights: [0, 0, 0],
+	grayscale: false,
+	bwMix: [0.299, 0.587, 0.114],
+	grain: 0,
+	vignette: 0
+};
+
+/**
+ * Classic film looks, graded in pixel math. Names are original and describe the
+ * feel; they are inspired by kinds of film, not tied to any film brand.
+ */
+export const presets: { id: PresetId; label: string; description: string; look: Look }[] = [
+	{ id: 'none', label: 'Natural', description: 'No film look, colors as shot', look: base },
+	{
+		id: 'golden',
+		label: 'Golden Hour 200',
+		description: 'Warm, golden everyday color film with soft yellow highlights',
+		look: { ...base, brightness: 0.03, contrast: 0.08, saturation: 0.12, warmth: 0.38, fade: 0.06, shadows: [10, 4, -6], highlights: [10, 6, -10], grain: 0.18, vignette: 0.12 }
+	},
+	{
+		id: 'evergreen',
+		label: 'Evergreen 400',
+		description: 'Cool everyday color film with green-leaning shadows and crisp skies',
+		look: { ...base, contrast: 0.1, saturation: 0.05, warmth: -0.12, tint: -0.22, fade: 0.05, shadows: [-8, 8, 6], highlights: [0, 4, 6], grain: 0.24, vignette: 0.1 }
+	},
+	{
+		id: 'vivid',
+		label: 'Vivid Slide',
+		description: 'Punchy, saturated slide film with deep blacks and bold color',
+		look: { ...base, brightness: -0.02, contrast: 0.3, saturation: 0.48, warmth: 0.04, tint: 0.06, shadows: [-4, -2, 6], grain: 0.1, vignette: 0.22 }
+	},
+	{
+		id: 'portrait',
+		label: 'Soft Portrait',
+		description: 'Gentle, low-contrast color film with warm, natural skin tones',
+		look: { ...base, brightness: 0.05, contrast: -0.16, saturation: -0.12, warmth: 0.14, fade: 0.1, shadows: [6, 2, 0], highlights: [6, 4, 2], grain: 0.14, vignette: 0.06 }
+	},
+	{
+		id: 'instant',
+		label: 'Instant Color',
+		description: 'Classic instant print: faded, creamy highlights, teal shadows and dark corners',
+		look: { ...base, brightness: 0.04, contrast: -0.12, saturation: -0.18, warmth: 0.1, fade: 0.24, shadows: [-10, 6, 14], highlights: [14, 8, -6], grain: 0.22, vignette: 0.38 }
+	},
+	{
+		id: 'instant_bw',
+		label: 'Vintage Instant B&W',
+		description: 'Old-school instant black and white with a faint warm tone, soft blacks and dark corners',
+		look: { ...base, contrast: 0.08, grayscale: true, bwMix: [0.34, 0.5, 0.16], fade: 0.14, shadows: [4, 2, -2], highlights: [8, 5, 0], grain: 0.3, vignette: 0.42 }
+	},
+	{
+		id: 'hard_bw',
+		label: 'Hard Contrast B&W',
+		description: 'Gritty, high-contrast black and white with heavy grain',
+		look: { ...base, brightness: -0.02, contrast: 0.42, grayscale: true, bwMix: [0.45, 0.45, 0.1], grain: 0.45, vignette: 0.16 }
+	}
 ];
 
-export function presetLook(id: PresetId): Look {
-	return (presets.find((p) => p.id === id) ?? presets[0]).look;
+/** Older preset ids from the first prototype map to the closest film look. */
+const legacy: Record<string, PresetId> = { warm: 'golden', faded: 'portrait', bw: 'instant_bw', punchy: 'vivid' };
+
+export function presetInfo(id: PresetId | string) {
+	const real = (legacy[id] ?? id) as PresetId;
+	return presets.find((p) => p.id === real) ?? presets[0];
+}
+
+export function presetLook(id: PresetId | string): Look {
+	return presetInfo(id).look;
 }
 
 export interface Edits {
@@ -38,34 +113,80 @@ export const noEdits = (preset: PresetId): Edits => ({ preset, brightness: 0, co
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
-/** Apply a look to RGBA pixels in place. Pure; unit tested. */
-export function applyLook(data: Uint8ClampedArray, look: Look): void {
+/** Small, fast integer hash for film grain (repeatable for the same seed). */
+function hash(x: number, y: number, seed: number): number {
+	let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+	h = Math.imul(h ^ (h >>> 13), 1274126177);
+	return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+/**
+ * Apply a look to RGBA pixels in place. Pure; unit tested. Width and height are
+ * needed for the vignette and grain; grain is the same for the same seed.
+ */
+export function applyLook(data: Uint8ClampedArray, look: Look, width = 0, height = 0, seed = 7): void {
 	const b = look.brightness * 255;
 	const c = 1 + look.contrast;
 	const sat = 1 + look.saturation;
 	const warmR = look.warmth * 22;
 	const warmB = -look.warmth * 22;
+	const tintG = -look.tint * 16;
 	const fadeLift = look.fade * 60;
 	const fadeScale = 1 - look.fade * 0.25;
-	for (let i = 0; i < data.length; i += 4) {
+	const [sr, sg, sb] = look.shadows;
+	const [hr, hg, hb] = look.highlights;
+	const split = sr || sg || sb || hr || hg || hb;
+	const [mr, mg, mb] = look.bwMix;
+	const grain = look.grain * 38;
+	const vig = width && height ? look.vignette : 0;
+	const cx = width / 2;
+	const cy = height / 2;
+	const maxD2 = cx * cx + cy * cy || 1;
+	for (let i = 0, p = 0; i < data.length; i += 4, p++) {
 		let r = data[i];
 		let g = data[i + 1];
 		let bl = data[i + 2];
 		const lum = 0.299 * r + 0.587 * g + 0.114 * bl;
 		if (look.grayscale) {
-			r = g = bl = lum;
+			r = g = bl = r * mr + g * mg + bl * mb;
 		} else if (sat !== 1) {
 			r = lum + (r - lum) * sat;
 			g = lum + (g - lum) * sat;
 			bl = lum + (bl - lum) * sat;
 		}
 		r = (r - 128) * c + 128 + b + warmR;
-		g = (g - 128) * c + 128 + b;
+		g = (g - 128) * c + 128 + b + tintG;
 		bl = (bl - 128) * c + 128 + b + warmB;
+		if (split) {
+			const t = (0.299 * r + 0.587 * g + 0.114 * bl) / 255;
+			const sh = t < 0 ? 1 : t > 1 ? 0 : (1 - t) * (1 - t);
+			const hi = t < 0 ? 0 : t > 1 ? 1 : t * t;
+			r += sr * sh + hr * hi;
+			g += sg * sh + hg * hi;
+			bl += sb * sh + hb * hi;
+		}
 		if (fadeLift) {
 			r = r * fadeScale + fadeLift;
 			g = g * fadeScale + fadeLift;
 			bl = bl * fadeScale + fadeLift;
+		}
+		if (vig || grain) {
+			const x = width ? p % width : 0;
+			const y = width ? (p / width) | 0 : 0;
+			if (vig) {
+				const dx = x - cx;
+				const dy = y - cy;
+				const f = 1 - vig * 0.75 * ((dx * dx + dy * dy) / maxD2) ** 1.4;
+				r *= f;
+				g *= f;
+				bl *= f;
+			}
+			if (grain) {
+				const n = (hash(x, y, seed) - 0.5) * grain;
+				r += n;
+				g += n;
+				bl += n;
+			}
 		}
 		data[i] = clamp(r);
 		data[i + 1] = clamp(g);
@@ -101,7 +222,7 @@ export async function decodeImage(file: Blob): Promise<Decoded> {
 	}
 }
 
-function dims(img: Decoded) {
+export function dims(img: Decoded) {
 	return 'naturalWidth' in img ? { w: img.naturalWidth, h: img.naturalHeight } : { w: img.width, h: img.height };
 }
 
@@ -122,7 +243,8 @@ export function renderSquare(img: Decoded, edits: Edits, size: number, withLook 
 	if (withLook) {
 		const look = lookFor(edits);
 		const id = ctx.getImageData(0, 0, out, out);
-		applyLook(id.data, look);
+		// grain is drawn per pixel; scale its seed spacing so small previews match the full print
+		applyLook(id.data, look, out, out);
 		ctx.putImageData(id, 0, 0);
 	}
 	return canvas;

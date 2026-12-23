@@ -340,7 +340,7 @@ export function createMockBackend(): Backend {
 						id: makeId('p_'),
 						gameId,
 						nickname: botNames[have + i],
-						preset: (['warm', 'faded', 'punchy', 'bw'] as const)[(have + i) % 4],
+						preset: (['golden', 'instant', 'vivid', 'instant_bw'] as const)[(have + i) % 4],
 						isHost: false,
 						isBot: true,
 						joinedAt: Date.now(),

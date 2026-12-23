@@ -25,7 +25,7 @@
 
 	// --- settings ---
 	let nickname = $state('');
-	let preset = $state<PresetId>('warm');
+	let preset = $state<PresetId>('instant');
 	let occasion = $state<Occasion>('road_trip');
 	let title = $state('');
 	let rating = $state<Rating>('family');

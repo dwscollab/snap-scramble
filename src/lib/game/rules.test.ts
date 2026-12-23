@@ -6,7 +6,7 @@ import { narrate } from './narrator';
 import { buildPromptList, personalDetailIssue, swapPrompt } from './promptlist';
 import { canFavorite, distanceKm, makeCode, placeCheck, resolvePhoto, scoreboard, voteQueue } from './rules';
 import type { Game, GameSettings, GameSnapshot, Photo, Player } from './types';
-import { applyLook, presetLook } from '$lib/photo/process';
+import { applyLook, presetInfo, presetLook, presets } from '$lib/photo/process';
 
 const settings: GameSettings = {
 	title: 'Test',
@@ -176,7 +176,7 @@ describe('narration and codes', () => {
 describe('photo looks', () => {
 	it('turns pixels gray for black and white and leaves alpha alone', () => {
 		const px = new Uint8ClampedArray([200, 40, 40, 255]);
-		applyLook(px, presetLook('bw'));
+		applyLook(px, presetLook('hard_bw'));
 		expect(px[0]).toBe(px[1]);
 		expect(px[1]).toBe(px[2]);
 		expect(px[3]).toBe(255);
@@ -185,5 +185,36 @@ describe('photo looks', () => {
 		const px = new Uint8ClampedArray([10, 120, 250, 255]);
 		applyLook(px, presetLook('none'));
 		expect([...px]).toEqual([10, 120, 250, 255]);
+	});
+	it('offers 6 to 8 film looks with original names and descriptions', () => {
+		const film = presets.filter((p) => p.id !== 'none');
+		expect(film.length).toBeGreaterThanOrEqual(6);
+		expect(film.length).toBeLessThanOrEqual(8);
+		expect(new Set(presets.map((p) => p.label)).size).toBe(presets.length);
+		for (const p of presets) {
+			expect(p.description.length).toBeGreaterThan(10);
+			expect(`${p.label} ${p.description}`).not.toMatch(/\b(fuji\w*|kodak|polaroid|ilford|agfa|portra|velvia|ektar|land camera|instax)\b/i);
+		}
+	});
+	it('maps old preset ids to the nearest film look', () => {
+		expect(presetInfo('warm').id).toBe('golden');
+		expect(presetInfo('bw').id).toBe('instant_bw');
+		expect(presetInfo('punchy').id).toBe('vivid');
+		expect(presetInfo('nope').id).toBe('none');
+	});
+	it('darkens the corners for a vignette and repeats the same grain for the same seed', () => {
+		const n = 9;
+		const grey = () => new Uint8ClampedArray(n * n * 4).fill(160);
+		const a = grey();
+		const b = grey();
+		applyLook(a, presetLook('instant'), n, n, 3);
+		applyLook(b, presetLook('instant'), n, n, 3);
+		expect([...a]).toEqual([...b]);
+		const mid = (4 * n + 4) * 4;
+		const corner = 0;
+		const lum = (d: Uint8ClampedArray, i: number) => d[i] + d[i + 1] + d[i + 2];
+		const plain = grey();
+		applyLook(plain, { ...presetLook('instant'), grain: 0 }, n, n);
+		expect(lum(plain, corner)).toBeLessThan(lum(plain, mid));
 	});
 });

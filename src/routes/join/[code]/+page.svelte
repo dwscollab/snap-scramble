@@ -15,7 +15,7 @@
 	let summary = $state<GameSummary | null>(null);
 	let loading = $state(true);
 	let nickname = $state('');
-	let preset = $state<PresetId>('warm');
+	let preset = $state<PresetId>('instant');
 	let consent = $state(false);
 	let error = $state<string | null>(null);
 	let joining = $state(false);

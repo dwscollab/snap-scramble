@@ -1,9 +1,12 @@
 <script lang="ts">
-	// Shoot (or pick) -> edit with the player's preset -> post.
-	// GPS starts the moment the shutter button is pressed, so the fix matches the shot.
+	// Shoot (or pick) -> line up the square and edit with the player's preset -> post.
+	// The camera view is square like the print, so what you see is what's kept.
+	// GPS starts the moment the camera opens and again at the shutter.
 	import type { GamePrompt, PhotoLocation, PresetId } from '$lib/game/types';
 	import type { GameSession } from '$lib/game/session.svelte';
-	import { decodeImage, noEdits, presets, processPhoto, renderSquare, type Decoded, type Edits } from '$lib/photo/process';
+	import { canvasToBlob, decodeImage, dims, noEdits, presetInfo, processPhoto, renderSquare, type Decoded, type Edits } from '$lib/photo/process';
+	import Viewfinder from './Viewfinder.svelte';
+	import PresetPicker from './PresetPicker.svelte';
 	import { pickLocation, startFix } from '$lib/photo/location';
 	import { enqueue, looksOffline } from '$lib/photo/queue';
 	import { isMock } from '$lib/services/env';
@@ -12,8 +15,9 @@
 
 	let { session, prompt, onclose }: { session: GameSession; prompt: GamePrompt; onclose: (posted: boolean) => void } = $props();
 
-	let stage = $state<'pick' | 'edit' | 'posting'>('pick');
-	let file = $state<File | null>(null);
+	let stage = $state<'pick' | 'live' | 'edit' | 'posting'>('pick');
+	let file = $state<Blob | null>(null);
+	let cameraNote = $state<string | null>(null);
 	let fromCamera = $state(true);
 	let img = $state.raw<Decoded | null>(null);
 	let edits = $state<Edits>(noEdits(untrack(() => session.player?.preset) ?? 'none'));
@@ -35,6 +39,87 @@
 		fix = startFix();
 	}
 
+	function openCamera() {
+		armGps(true);
+		if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') stage = 'live';
+		else useCameraApp('This browser can\'t show a camera view, so your phone\'s camera app will open instead.');
+	}
+	function useCameraApp(note: string) {
+		cameraNote = note + ' You\'ll line up the square right after.';
+		stage = 'pick';
+	}
+	async function onShot(square: HTMLCanvasElement) {
+		fix = startFix(); // fresh fix at the shutter
+		fromCamera = true;
+		const blob = await canvasToBlob(square, 0.92);
+		file = blob;
+		img = await decodeImage(blob);
+		// keep the film look picked in the viewfinder
+		edits = noEdits(edits.preset);
+		stage = 'edit';
+	}
+
+	// --- line up the square: drag to move, pinch or slider to zoom, arrow keys too ---
+	const free = $derived.by(() => {
+		if (!img) return { x: 0, y: 0 };
+		const { w, h } = dims(img);
+		const side = Math.min(w, h) / edits.zoom;
+		return { x: w - side, y: h - side };
+	});
+	const canMove = $derived(free.x > 1 || free.y > 1);
+	const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
+	const pointers = new Map<number, { x: number; y: number }>();
+	let pinchStart: { d: number; zoom: number } | null = null;
+
+	function pan(dxPx: number, dyPx: number) {
+		if (!img || !preview) return;
+		const { w, h } = dims(img);
+		const side = Math.min(w, h) / edits.zoom;
+		const scale = side / preview.getBoundingClientRect().width; // image px per screen px
+		if (free.x > 0) edits.offsetX = clamp1(edits.offsetX - (dxPx * scale) / (free.x / 2));
+		if (free.y > 0) edits.offsetY = clamp1(edits.offsetY - (dyPx * scale) / (free.y / 2));
+	}
+	function onDown(e: PointerEvent) {
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pointers.size === 2) {
+			const [a, b] = [...pointers.values()];
+			pinchStart = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: edits.zoom };
+		}
+	}
+	function onMove(e: PointerEvent) {
+		const prev = pointers.get(e.pointerId);
+		if (!prev) return;
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pointers.size === 2 && pinchStart) {
+			const [a, b] = [...pointers.values()];
+			edits.zoom = Math.max(1, Math.min(3, (pinchStart.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinchStart.d));
+		} else if (pointers.size === 1) {
+			pan(e.clientX - prev.x, e.clientY - prev.y);
+		}
+	}
+	function onUp(e: PointerEvent) {
+		pointers.delete(e.pointerId);
+		if (pointers.size < 2) pinchStart = null;
+	}
+	function onCropKey(e: KeyboardEvent) {
+		const step = 0.1;
+		const keys: Record<string, () => void> = {
+			ArrowLeft: () => (edits.offsetX = clamp1(edits.offsetX - step)),
+			ArrowRight: () => (edits.offsetX = clamp1(edits.offsetX + step)),
+			ArrowUp: () => (edits.offsetY = clamp1(edits.offsetY - step)),
+			ArrowDown: () => (edits.offsetY = clamp1(edits.offsetY + step)),
+			'+': () => (edits.zoom = Math.min(3, edits.zoom + 0.1)),
+			'=': () => (edits.zoom = Math.min(3, edits.zoom + 0.1)),
+			'-': () => (edits.zoom = Math.max(1, edits.zoom - 0.1))
+		};
+		const fn = keys[e.key];
+		if (fn) {
+			e.preventDefault();
+			fn();
+		}
+	}
+
 	async function onFile(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
 		const f = input.files?.[0];
@@ -43,7 +128,7 @@
 		file = f;
 		try {
 			img = await decodeImage(f);
-			edits = noEdits(session.player?.preset ?? 'none');
+			edits = noEdits(edits.preset);
 			stage = 'edit';
 		} catch {
 			error = 'That photo couldn\'t be opened. Try taking it again.';
@@ -116,34 +201,55 @@
 
 		{#if stage === 'pick'}
 			<div class="stack">
-				<label class="btn block big" onpointerdown={() => armGps(true)}>
-					Take photo
-					<input class="sr-only" type="file" accept="image/*" capture="environment" onchange={onFile} />
-				</label>
+				{#if cameraNote}
+					<p class="notice" role="status">{cameraNote}</p>
+					<label class="btn block big" onpointerdown={() => armGps(true)}>
+						Open camera app
+						<input class="sr-only" type="file" accept="image/*" capture="environment" onchange={onFile} />
+					</label>
+				{:else}
+					<button class="btn block big" onclick={openCamera}>Take photo</button>
+				{/if}
 				<label class="btn block quiet" onpointerdown={() => armGps(false)}>
 					Choose from photos
 					<input class="sr-only" type="file" accept="image/*" onchange={onFile} />
 				</label>
+				<p class="muted small">Prints are square. The camera shows exactly the square that's kept, and you can line up photos from your library before posting.</p>
 				<p class="muted small">Your location is saved with the photo for the map. If your phone won't share it, the photo still posts with "location unknown".</p>
 			</div>
+		{:else if stage === 'live'}
+			<Viewfinder caption={prompt.text} bind:preset={edits.preset} onshot={onShot} onunavailable={useCameraApp} />
 		{:else}
 			<div class="editor">
-				<canvas bind:this={preview} class="preview" aria-label="Preview of your photo with the {presets.find((x) => x.id === edits.preset)?.label} look"></canvas>
-				<div class="chips" role="radiogroup" aria-label="Look">
-					{#each presets as p (p.id)}
-						<button class="chip" role="radio" aria-checked={edits.preset === p.id} onclick={() => (edits.preset = p.id)}>{p.label}</button>
-					{/each}
+				<!-- A 2-D drag area with its own arrow-key handling: role="application" is the right fit, and the sliders below do the same job. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+				<div
+					class="crop"
+					role="application"
+					aria-roledescription="photo framer"
+					tabindex="0"
+					aria-label="Square print preview with the {presetInfo(edits.preset).label} look"
+					aria-describedby="crop-help"
+					onpointerdown={onDown}
+					onpointermove={onMove}
+					onpointerup={onUp}
+					onpointercancel={onUp}
+					onkeydown={onCropKey}
+				>
+					<canvas bind:this={preview} class="preview"></canvas>
 				</div>
+				<p id="crop-help" class="muted small center">This square is exactly what gets printed. {canMove ? 'Drag the photo to line it up, pinch or use Zoom to get closer. Arrow keys work too.' : 'Pinch or use Zoom to get closer.'}</p>
+				<PresetPicker bind:value={edits.preset} label="Film look" compact />
 				<label class="slider">Brightness <input type="range" min="-0.4" max="0.4" step="0.02" bind:value={edits.brightness} /></label>
 				<label class="slider">Contrast <input type="range" min="-0.4" max="0.4" step="0.02" bind:value={edits.contrast} /></label>
 				<label class="slider">Zoom <input type="range" min="1" max="3" step="0.05" bind:value={edits.zoom} /></label>
-				{#if edits.zoom > 1}
+				{#if canMove}
 					<label class="slider">Left / right <input type="range" min="-1" max="1" step="0.05" bind:value={edits.offsetX} /></label>
 					<label class="slider">Up / down <input type="range" min="-1" max="1" step="0.05" bind:value={edits.offsetY} /></label>
 				{/if}
 				<div class="row">
 					<button class="btn" onclick={post} disabled={stage === 'posting'}>{stage === 'posting' ? 'Posting…' : 'Post photo'}</button>
-					<button class="btn quiet" onclick={() => (stage = 'pick')} disabled={stage === 'posting'}>Retake</button>
+					<button class="btn quiet" onclick={() => (fromCamera && !cameraNote ? openCamera() : (stage = 'pick'))} disabled={stage === 'posting'}>{fromCamera ? 'Retake' : 'Pick another'}</button>
 				</div>
 			</div>
 		{/if}
@@ -189,15 +295,28 @@
 		display: grid;
 		gap: 10px;
 	}
-	.preview {
+	.crop {
 		width: 100%;
 		max-width: 420px;
-		aspect-ratio: 1;
 		justify-self: center;
-		background: #222;
-		border: 12px solid var(--paper);
-		border-bottom-width: 40px;
+		background: var(--paper);
+		padding: 12px 12px 40px;
 		box-shadow: var(--shadow);
+		touch-action: none;
+		cursor: grab;
+	}
+	.crop:active {
+		cursor: grabbing;
+	}
+	.preview {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+		background: #222;
+	}
+	.center {
+		text-align: center;
+		margin: 0;
 	}
 	.slider {
 		display: grid;

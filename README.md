@@ -29,6 +29,12 @@ With no keys set, everything runs on one phone: games are saved in the browser, 
 
 Group setup lobby, weekend-apart and solo explorer modes, lightning rounds, forfeit remix (Gemini), player approve/deny of prompts, the end-of-game gallery email (Resend), personal game history across devices, host unlock codes (replacing `#AFTERDARK`), teams (each player is their own team for now), prompts drip-fed by distance, and the shared prompt library filling up from AI and host prompts (the table exists; nothing writes to it yet).
 
+## Camera and film looks
+
+- **Square camera:** "Take photo" opens a live camera inside the app (Safari on iPhone, Chrome on Android). The square window is exactly the crop that gets printed. If the browser won't open the camera (no permission, older browser, or inside an embedded preview), the phone's own camera app opens instead and the player lines up the square right after. Camera roll picks get the same line-up step (drag, pinch, arrow keys, or sliders).
+- **Live-view resolution:** photos from the in-app camera are a video frame, usually 1080 to 1920 px on the short side, which is plenty for the 1600 px square print.
+- **Film looks** (`src/lib/photo/process.ts`), graded in pixel math with split toning, grain and vignette, and previewed live in the viewfinder: Natural, Golden Hour 200, Evergreen 400, Vivid Slide, Soft Portrait, Instant Color, Vintage Instant B&W, Hard Contrast B&W. Names are original and describe the feel, not any film brand. Each has a description that screen readers announce. Old ids (warm, faded, bw, punchy) map to the nearest new look.
+
 ## Accessibility
 
 Built to WCAG 2.2 AA and checked with axe-core in headless Chromium at iPhone size (390 px) on every screen, at 200% text, and in the After Dark theme.

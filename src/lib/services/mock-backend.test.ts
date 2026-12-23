@@ -32,11 +32,11 @@ describe('mock backend', () => {
 		const { createMockBackend } = await import('./mock-backend');
 		const b = createMockBackend();
 		const prompts = buildPromptList(settings);
-		const { gameId, code, playerId: host } = await b.createGame(settings, prompts, { nickname: 'Dad', preset: 'warm' });
+		const { gameId, code, playerId: host } = await b.createGame(settings, prompts, { nickname: 'Dad', preset: 'golden' });
 		expect(code).toMatch(/^[A-Z0-9]{5}$/);
 		expect((await b.findByCode(code))?.gameId).toBe(gameId);
 
-		const { playerId: kid } = await b.joinGame(gameId, { nickname: 'Jude', preset: 'punchy', consent: false });
+		const { playerId: kid } = await b.joinGame(gameId, { nickname: 'Jude', preset: 'vivid', consent: false });
 		await b.addDemoPlayers!(gameId, 2);
 		let s = (await b.load(gameId))!;
 		expect(s.players).toHaveLength(4);
@@ -51,7 +51,7 @@ describe('mock backend', () => {
 		// an anywhere prompt, posted with a location
 		const easy = s.game.prompts.find((p) => !p.place)!;
 		const img = new Blob([new Uint8Array([0xff, 0xd8, 1, 2, 3])], { type: 'image/jpeg' });
-		const photo = await b.submitPhoto(gameId, { playerId: kid, promptId: easy.id, image: img, original: img, judgeImage: '', preset: 'punchy', location: { lat: 37.0, lng: -121.9, accuracy: 10, source: 'gps', at: Date.now() } });
+		const photo = await b.submitPhoto(gameId, { playerId: kid, promptId: easy.id, image: img, original: img, judgeImage: '', preset: 'vivid', location: { lat: 37.0, lng: -121.9, accuracy: 10, source: 'gps', at: Date.now() } });
 		expect(photo.status).toBe('judging');
 		await wait(2200); // demo judge delay
 		s = (await b.load(gameId))!;
@@ -65,7 +65,7 @@ describe('mock backend', () => {
 		// a place prompt shot far away fails without judging
 		const place = s.game.prompts.find((p) => p.place);
 		if (place) {
-			const far = await b.submitPhoto(gameId, { playerId: host, promptId: place.id, image: img, original: img, judgeImage: '', preset: 'warm', location: { lat: 36.0, lng: -120.0, accuracy: 10, source: 'gps', at: Date.now() } });
+			const far = await b.submitPhoto(gameId, { playerId: host, promptId: place.id, image: img, original: img, judgeImage: '', preset: 'golden', location: { lat: 36.0, lng: -120.0, accuracy: 10, source: 'gps', at: Date.now() } });
 			expect(far.placeCheck).toBe('out');
 			expect((await b.load(gameId))!.photos.find((p) => p.id === far.id)!.status).toBe('fail');
 		}
@@ -81,7 +81,7 @@ describe('mock backend', () => {
 
 		// no location -> posts, no pin
 		const other = s.game.prompts.filter((p) => !p.place)[1];
-		const nolocation = await b.submitPhoto(gameId, { playerId: host, promptId: other.id, image: img, original: img, judgeImage: '', preset: 'warm', location: null });
+		const nolocation = await b.submitPhoto(gameId, { playerId: host, promptId: other.id, image: img, original: img, judgeImage: '', preset: 'golden', location: null });
 		expect(nolocation.location).toBeNull();
 		expect(nolocation.placeName).toBeNull();
 		await wait(2200);
