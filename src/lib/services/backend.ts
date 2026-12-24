@@ -46,6 +46,11 @@ export interface Backend {
 	toggleFavorite(gameId: string, playerId: string, photoId: string): Promise<void>;
 	setPreset(gameId: string, playerId: string, preset: PresetId): Promise<void>;
 	timeWarning(gameId: string, minutes: number): Promise<void>;
+	/**
+	 * Open a route prompt: `near` with where this phone is (the server checks it's
+	 * close enough), or `host` to open it by hand (GPS off, a detour).
+	 */
+	unlockPrompt(gameId: string, promptId: string, how: { near: { lat: number; lng: number } } | 'host'): Promise<void>;
 	photoUrl(gameId: string, key: string): Promise<string>;
 	/** Mock only: add simulated players so one phone can try the whole flow. */
 	addDemoPlayers?(gameId: string, count: number): Promise<void>;

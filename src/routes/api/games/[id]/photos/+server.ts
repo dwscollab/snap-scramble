@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { isLocked } from '$lib/game/route';
 import { placeCheck } from '$lib/game/rules';
 import type { PhotoLocation, PresetId } from '$lib/game/types';
 import { judgePhoto } from '$lib/server/ai';
@@ -23,6 +24,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	};
 	const prompt = s.game.prompts.find((p) => p.id === body.promptId);
 	if (!prompt) error(400, 'Unknown prompt');
+	if (isLocked(prompt)) error(400, 'That prompt opens when you get close to it');
 	if (!safeKey(body.key) || !safeKey(body.originalKey)) error(400, 'Bad photo key');
 	const loc = body.location && Number.isFinite(body.location.lat) && Number.isFinite(body.location.lng) ? body.location : null;
 	const db = supabaseAdmin();

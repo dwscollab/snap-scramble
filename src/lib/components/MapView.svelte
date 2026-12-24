@@ -2,13 +2,14 @@
 	// Every photo as a pin where it was taken. Google Maps when a browser key is
 	// set; otherwise a drawn map (no tiles, no network) for local and demo modes.
 	import { onMount } from 'svelte';
-	import type { Photo, Place } from '$lib/game/types';
+	import type { Photo, Place, TripRoute } from '$lib/game/types';
 	import { publicEnv, services } from '$lib/services/env';
 	import InstantPrint from './InstantPrint.svelte';
 
 	let {
 		photos,
 		destination = null,
+		route = null,
 		urlFor,
 		captionFor,
 		byFor,
@@ -16,6 +17,8 @@
 	}: {
 		photos: Photo[];
 		destination?: Place | null;
+		/** Road trips: the planned drive, drawn under the pins, with its towns and landmarks. */
+		route?: TripRoute | null;
 		urlFor: (p: Photo) => string;
 		captionFor: (p: Photo) => string;
 		byFor: (p: Photo) => string;
@@ -29,7 +32,8 @@
 	// ---- drawn map ----
 	let box = $state<HTMLDivElement>();
 	let width = $state(360);
-	const pts = $derived([...pinned.map((p) => ({ lat: p.location!.lat, lng: p.location!.lng })), ...(destination ? [destination] : [])]);
+	const road = $derived(route?.path.map(([lat, lng]) => ({ lat, lng })) ?? []);
+	const pts = $derived([...pinned.map((p) => ({ lat: p.location!.lat, lng: p.location!.lng })), ...(destination ? [destination] : []), ...road]);
 	const bounds = $derived.by(() => {
 		if (!pts.length) return null;
 		let minLat = Math.min(...pts.map((p) => p.lat));
@@ -54,6 +58,7 @@
 		const cy = height / 2 - (lat - (b.minLat + b.maxLat) / 2) * scale;
 		return { x: cx, y: cy };
 	}
+	const roadPath = $derived(bounds && road.length > 1 ? road.map((p, i) => `${i ? 'L' : 'M'}${xy(p.lat, p.lng).x.toFixed(1)},${xy(p.lat, p.lng).y.toFixed(1)}`).join(' ') : '');
 	const path = $derived(bounds && pinned.length > 1 ? pinned.map((p, i) => `${i ? 'L' : 'M'}${xy(p.location!.lat, p.location!.lng).x.toFixed(1)},${xy(p.location!.lat, p.location!.lng).y.toFixed(1)}`).join(' ') : '');
 
 	$effect(() => {
@@ -67,6 +72,7 @@
 	let gEl = $state<HTMLDivElement>();
 	let gMap: google.maps.Map | null = null;
 	let gMarkers: google.maps.marker.AdvancedMarkerElement[] = [];
+	let gRoad: google.maps.Polyline | null = null;
 	let gFailed = $state(false);
 	let gReady = $state(false);
 	const useGoogle = services.maps === 'google';
@@ -115,6 +121,12 @@
 			b.extend(p.location!);
 		}
 		if (destination) b.extend(destination);
+		gRoad?.setMap(null);
+		gRoad = null;
+		if (road.length > 1) {
+			gRoad = new google.maps.Polyline({ map: gMap, path: road, strokeColor: '#1f6f78', strokeOpacity: 0.75, strokeWeight: 5, clickable: false });
+			for (const p of road) b.extend(p);
+		}
 		if (!b.isEmpty()) gMap.fitBounds(b, 48);
 	});
 </script>
@@ -125,13 +137,20 @@
 	{:else}
 		<div class="drawn" bind:this={box} role="region" aria-label="Map of photos">
 			{#if bounds}
-				<svg width={width} height={height} viewBox="0 0 {width} {height}" aria-label="Drawn map with {pinned.length} photo pins">
+				<svg width={width} height={height} viewBox="0 0 {width} {height}" aria-label="Drawn map with {pinned.length} photo pins{road.length > 1 ? ' along the planned drive' : ''}">
 					<defs>
 						<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
 							<path d="M28 0H0V28" fill="none" stroke="currentColor" stroke-opacity="0.12" />
 						</pattern>
 					</defs>
 					<rect width={width} height={height} fill="url(#grid)" />
+					{#if roadPath}
+						<path d={roadPath} fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+						{#each route?.spots ?? [] as sp (sp.name)}
+							{const c = $derived(xy(sp.lat, sp.lng))}
+							<circle cx={c.x} cy={c.y} r="5" fill="none" stroke="currentColor" stroke-opacity="0.7" stroke-width="2" />
+						{/each}
+					{/if}
 					{#if path}<path d={path} fill="none" stroke="var(--accent)" stroke-width="3" stroke-dasharray="7 7" stroke-linecap="round" />{/if}
 					{#if destination}
 						{const d = $derived(xy(destination.lat, destination.lng))}

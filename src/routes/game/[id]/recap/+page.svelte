@@ -86,7 +86,7 @@
 
 		<section class="stack">
 			<h2>Where you went</h2>
-			<MapView photos={passed} destination={game.destination} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
+			<MapView photos={passed} destination={game.destination} route={game.route} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
 		</section>
 
 		<p class="muted small">Photos stay private to this game. In the full version, players who opt in get a private gallery link by email, and games are deleted after a year.</p>

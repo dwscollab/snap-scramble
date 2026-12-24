@@ -40,6 +40,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					judging: settings.judging,
 					characterId: settings.characterId,
 					destination: settings.destination,
+					route: settings.occasion === 'road_trip' ? (settings.route ?? null) : null,
 					afterDark: settings.afterDark
 				},
 				prompts: clean

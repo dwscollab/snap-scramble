@@ -29,6 +29,19 @@ With no keys set, everything runs on one phone: games are saved in the browser, 
 
 Group setup lobby, weekend-apart and solo explorer modes, lightning rounds, forfeit remix (Gemini), player approve/deny of prompts, the end-of-game gallery email (Resend), personal game history across devices, host unlock codes (replacing `#AFTERDARK`), teams (each player is their own team for now), prompts drip-fed by distance, and the shared prompt library filling up from AI and host prompts (the table exists; nothing writes to it yet).
 
+## Road trip route prompts
+
+On a road trip the host can add where the drive starts, up to 3 stops, and where it ends, then tap **Plan the drive**.
+
+- **Planning (once, at setup):** the server asks Google Routes for the drive, Places Text Search *along that route* for landmarks a short detour away, and Geocoding for the towns you pass (about 1 Routes, 1 Places and 5 Geocoding calls per plan). `src/lib/server/maps.ts`, `src/routes/api/geo/route`.
+- **Picking places:** up to 6 towns and landmarks, spread along the drive, skipping the first and last 8% and anything more than 6 km off the road (`pickSpots` in `src/lib/game/route.ts`). The host can skip any of them.
+- **Prompts:** about a third of the list goes to those places, one per place. Claude writes them when AI is on; otherwise built-in wording is used ("A sign that says Gilroy", "A thumbs up in front of ..."). Drive-by prompts are passengers only; the one that needs everyone in the shot says "at a stop". Drivers still see no prompts at all.
+- **Unlocking:** route prompts start locked under **Coming up on the drive**. Passengers' and the host's phones watch location (low accuracy, only while something is locked) and open a prompt when someone gets within about 5 miles, or has passed it on the road. The server re-checks the distance. The host can **Open now** by hand (GPS off, a detour). Photos for a locked prompt are refused.
+- **Counting:** a route photo must be taken within 4 km of a town or 1.5 km of a landmark.
+- **Map:** the planned road and its places are drawn under the photo pins.
+- **Demo:** a pretend drive with made-up places marked "(demo town)" and "(demo landmark)". The pretend car moves along it over the timer (or an hour); the host gets **Drive ahead 10 minutes (demo)** to see prompts open.
+- **Not yet:** re-routing mid-trip, and a live "you are here" dot on the map.
+
 ## Camera and film looks
 
 - **Square camera:** "Take photo" opens a live camera inside the app (Safari on iPhone, Chrome on Android). The square window is exactly the crop that gets printed. If the browser won't open the camera (no permission, older browser, or inside an embedded preview), the phone's own camera app opens instead and the player lines up the square right after. Camera roll picks get the same line-up step (drag, pinch, arrow keys, or sliders).
@@ -99,9 +112,9 @@ Do these once. Keys go only in Vercel's settings (and a local `.env` that is nev
 
 ### 4. Google Maps Platform
 
-1. In Google Cloud, create a project with billing, and enable Maps JavaScript API, Geocoding API and Places API (New).
+1. In Google Cloud, create a project with billing, and enable Maps JavaScript API, Geocoding API, Places API (New) and Routes API.
 2. Create a **browser key** restricted to your Vercel domains (HTTP referrers) and to the Maps JavaScript API: `PUBLIC_GOOGLE_MAPS_KEY`. Optionally create a Map ID for styled maps: `PUBLIC_GOOGLE_MAP_ID`.
-3. Create a **server key** restricted to Geocoding API and Places API (New): `GOOGLE_MAPS_SERVER_KEY`, and set `PUBLIC_GEO_MODE=server`.
+3. Create a **server key** restricted to Geocoding API, Places API (New) and Routes API: `GOOGLE_MAPS_SERVER_KEY`, and set `PUBLIC_GEO_MODE=server`.
 4. Set budget alerts. Family-scale use stays inside the free monthly allowances.
 
 ### 5. Claude

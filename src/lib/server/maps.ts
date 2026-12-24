@@ -1,7 +1,8 @@
 // Google Geocoding and Places (server key, restricted to these APIs and to the
 // server). Called only through SvelteKit routes so the key never reaches a phone.
 import { tuning } from '$lib/game/config';
-import type { Place } from '$lib/game/types';
+import { decodePolyline, encodePolyline, pathLengthKm, pickSpots, pointAlong, thinPath, type SpotCandidate } from '$lib/game/route';
+import type { Place, TripRoute } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
 
 export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
@@ -38,4 +39,98 @@ export async function searchPlaces(query: string): Promise<Place[]> {
 	return (data.places ?? [])
 		.filter((p) => p.location)
 		.map((p) => ({ name: p.displayName?.text ?? query, lat: p.location!.latitude, lng: p.location!.longitude, radiusKm: tuning.destinationRadiusKm, placeId: p.id }));
+}
+
+// --- Road trip routes ----------------------------------------------------------
+// Routes API for the drive, then Places Text Search along that route for
+// landmarks and Geocoding for the towns you pass. About 1 Routes call, 1 Places
+// call and up to 6 Geocoding calls per planned trip; nothing runs during play.
+
+type Waypoint = { location: { latLng: { latitude: number; longitude: number } } } | { placeId: string };
+const waypoint = (p: Place): Waypoint => (p.placeId ? { placeId: p.placeId } : { location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+
+export async function computeRoute(start: Place, destination: Place, stops: Place[]): Promise<{ path: [number, number][]; distanceKm: number; durationMin: number } | null> {
+	if (!enabled.google) return null;
+	const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'X-Goog-Api-Key': serverEnv.googleServerKey,
+			'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline'
+		},
+		body: JSON.stringify({
+			origin: waypoint(start),
+			destination: waypoint(destination),
+			intermediates: stops.slice(0, 3).map(waypoint),
+			travelMode: 'DRIVE',
+			polylineQuality: 'OVERVIEW'
+		})
+	});
+	if (!res.ok) return null;
+	const data = (await res.json()) as { routes?: { distanceMeters?: number; duration?: string; polyline?: { encodedPolyline?: string } }[] };
+	const r = data.routes?.[0];
+	const line = r?.polyline?.encodedPolyline;
+	if (!r || !line) return null;
+	const path = thinPath(decodePolyline(line), 300);
+	return {
+		path,
+		distanceKm: Math.round((r.distanceMeters ?? pathLengthKm(path) * 1000) / 1000),
+		durationMin: Math.round(parseFloat(r.duration ?? '0') / 60) || Math.round((pathLengthKm(path) / 80) * 60)
+	};
+}
+
+/** Landmarks a short detour from the road, ranked by Google for the route. */
+async function landmarksAlong(path: [number, number][]): Promise<SpotCandidate[]> {
+	const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'X-Goog-Api-Key': serverEnv.googleServerKey,
+			'X-Goog-FieldMask': 'places.id,places.displayName,places.location'
+		},
+		body: JSON.stringify({
+			textQuery: 'famous landmarks and roadside attractions',
+			searchAlongRouteParameters: { polyline: { encodedPolyline: encodePolyline(path) } }
+		})
+	});
+	if (!res.ok) return [];
+	const data = (await res.json()) as { places?: { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number } }[] };
+	return (data.places ?? [])
+		.filter((p) => p.location && p.displayName?.text)
+		.map((p) => ({ name: p.displayName!.text, lat: p.location!.latitude, lng: p.location!.longitude, kind: 'landmark' as const, placeId: p.id }));
+}
+
+/** Towns you drive through: the town name at a few points along the road. */
+async function townsAlong(path: [number, number][]): Promise<SpotCandidate[]> {
+	const total = pathLengthKm(path);
+	const marks = [0.2, 0.35, 0.5, 0.65, 0.8].map((f) => pointAlong(path, total * f));
+	const found = await Promise.all(
+		marks.map(async (m) => {
+			const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+			url.searchParams.set('latlng', `${m.lat},${m.lng}`);
+			url.searchParams.set('result_type', 'locality');
+			url.searchParams.set('key', serverEnv.googleServerKey);
+			try {
+				const r = await fetch(url);
+				if (!r.ok) return null;
+				const d = (await r.json()) as { results?: { place_id?: string; address_components?: { long_name: string; types: string[] }[]; geometry?: { location?: { lat: number; lng: number } } }[] };
+				const first = d.results?.[0];
+				const name = first?.address_components?.find((c) => c.types.includes('locality'))?.long_name;
+				const loc = first?.geometry?.location;
+				return name && loc ? { name, lat: loc.lat, lng: loc.lng, kind: 'town' as const, placeId: first?.place_id } : null;
+			} catch {
+				return null;
+			}
+		})
+	);
+	return found.filter((x): x is NonNullable<typeof x> => !!x);
+}
+
+/** The whole plan: the drive plus towns and landmarks along it. Null when Google isn't set up or the route fails. */
+export async function planTrip(start: Place, destination: Place, stops: Place[]): Promise<TripRoute | null> {
+	const drive = await computeRoute(start, destination, stops);
+	if (!drive) return null;
+	const [landmarks, towns] = await Promise.all([landmarksAlong(drive.path).catch(() => []), townsAlong(drive.path).catch(() => [])]);
+	const spots = pickSpots(drive.path, [...landmarks, ...towns], tuning.routeSpotsMax, [start, destination]);
+	return { start, stops, ...drive, spots, source: 'google' };
 }

@@ -2,6 +2,7 @@
 // everywhere so a game can always start, even offline or with AI down.
 import { library } from '$lib/content/prompts';
 import { ratingAllowed, tuning } from './config';
+import { isRoutePrompt, routePrompts, templatePrompt } from './route';
 import type { Difficulty, GamePrompt, GameSettings, Prompt, PromptType } from './types';
 
 function shuffle<T>(arr: T[], rand: () => number): T[] {
@@ -48,6 +49,13 @@ function spreadTypes(list: Prompt[]): Prompt[] {
  * ones so everyone scores in the first five minutes; spread prompt types.
  */
 export function buildPromptList(settings: GameSettings, rand: () => number = Math.random, pool: Prompt[] = library, exclude: string[] = []): GamePrompt[] {
+	// Road trips with a planned route: some prompts are set at towns and landmarks
+	// along the drive (they open as you get close); the rest come from the library.
+	const along = routePrompts(settings);
+	if (along.length) {
+		const rest = buildPromptList({ ...settings, route: null, promptCount: settings.promptCount - along.length }, rand, pool, exclude);
+		return [...rest, ...along];
+	}
 	const eligible = shuffle(eligiblePrompts(settings, pool).filter((p) => !exclude.includes(p.id)), rand);
 	const want: Record<Difficulty, number> = {
 		hard: Math.round(settings.promptCount * tuning.difficultyMix.hard),
@@ -74,6 +82,15 @@ export function buildPromptList(settings: GameSettings, rand: () => number = Mat
 export function swapPrompt(settings: GameSettings, current: GamePrompt[], id: string, rand: () => number = Math.random, pool: Prompt[] = library): GamePrompt[] {
 	const target = current.find((p) => p.id === id);
 	if (!target) return current;
+	if (isRoutePrompt(target) && settings.route) {
+		// same spot, different wording
+		const i = settings.route.spots.findIndex((sp) => sp.name === target.place?.name);
+		if (i === -1) return current;
+		const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 4;
+		const next = templatePrompt(settings.route.spots[i], i, settings.rating, variant);
+		if (next.text === target.text) return current;
+		return current.map((p) => (p.id === id ? next : p));
+	}
 	const used = new Set(current.map((p) => p.id));
 	const options = eligiblePrompts(settings, pool).filter((p) => !used.has(p.id));
 	const same = options.filter((p) => p.difficulty === target.difficulty);

@@ -17,7 +17,17 @@ export const tuning = {
 	gpsMaxAgeMs: 2 * 60 * 1000,
 	/** AI judging budget before the photo goes to a vote instead. */
 	judgeTimeoutMs: 12000,
-	timeWarningsMin: [10, 1]
+	timeWarningsMin: [10, 1],
+	/** Route prompts open when someone in the game is this close to the place (or this close along the road). */
+	routeUnlockKm: 8,
+	/** How close a photo must be to count for a route prompt. */
+	townRadiusKm: 4,
+	landmarkRadiusKm: 1.5,
+	/** Spots picked along a route, and the share of the prompt list they may take. */
+	routeSpotsMax: 6,
+	routePromptShare: 0.34,
+	/** Spots farther than this from the road are skipped (no detours). */
+	routeMaxOffKm: 6
 };
 
 export const ratingOrder: Rating[] = ['family', 'teen', '21plus', '18plus'];
@@ -47,7 +57,7 @@ export interface OccasionInfo {
 }
 
 export const occasions: OccasionInfo[] = [
-	{ id: 'road_trip', label: 'Road trip', blurb: 'Car classics plus prompts near where you are headed', available: true, theme: 'road' },
+	{ id: 'road_trip', label: 'Road trip', blurb: 'Car classics, prompts at towns and landmarks along the drive, and a few where you are headed', available: true, theme: 'road' },
 	{ id: 'party', label: 'Party or family day', blurb: 'Same list for everyone, optional timer', available: true, theme: 'party' },
 	{ id: 'night_out', label: 'Night out', blurb: 'Fewer prompts, more talking. Adult packs need After Dark', available: true, theme: 'night' },
 	{ id: 'weekend', label: 'Weekend apart', blurb: 'Friends in different cities. Coming next', available: false, theme: 'party' },

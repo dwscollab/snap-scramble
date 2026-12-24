@@ -28,6 +28,7 @@ export function rowToGame(r: any): Game {
 		judging: s.judging ?? 'ai_votes',
 		characterId: s.characterId ?? 'ranger',
 		destination: s.destination ?? null,
+		route: s.route ?? null,
 		afterDark: s.afterDark ?? false,
 		status: r.status,
 		prompts: r.prompts ?? [],

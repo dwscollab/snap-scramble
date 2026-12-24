@@ -6,6 +6,7 @@ import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { bankLine, getCharacter } from '$lib/content/characters';
 import { ratingAllowed, ratingLabels, tuning } from '$lib/game/config';
 import { buildPromptList, personalDetailIssue, toGamePrompt } from '$lib/game/promptlist';
+import { isRoutePrompt, routePromptCount, spotPromptId, spreadPick } from '$lib/game/route';
 import type { GamePrompt, GameSettings, HostEvent, Prompt, Rating, Verdict } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
 
@@ -131,9 +132,10 @@ const promptSchema = {
 					rating: { type: 'string', enum: ['family', 'teen', '21plus', '18plus'] },
 					at_destination: { type: 'boolean' },
 					involves_people: { type: 'boolean' },
-					passengers_only: { type: 'boolean' }
+					passengers_only: { type: 'boolean' },
+					spot: { type: 'integer' }
 				},
-				required: ['text', 'type', 'difficulty', 'rating', 'at_destination', 'involves_people', 'passengers_only'],
+				required: ['text', 'type', 'difficulty', 'rating', 'at_destination', 'involves_people', 'passengers_only', 'spot'],
 				additionalProperties: false
 			}
 		}
@@ -150,6 +152,9 @@ const promptSchema = {
 export async function draftPrompts(settings: GameSettings, aiCount = 4): Promise<GamePrompt[]> {
 	const base = buildPromptList(settings);
 	if (!enabled.claude || settings.rating === '18plus') return base; // adult packs: placeholders only in the prototype
+	// Road trips with a planned route: one prompt per chosen town or landmark along the drive.
+	const spots = settings.route ? spreadPick(settings.route.spots, routePromptCount(settings)) : [];
+	const spotList = spots.map((sp, i) => `${i}: ${sp.name.replace(/\s*\(demo[^)]*\)/i, '')} (${sp.kind}, about ${Math.round(sp.alongKm * 0.62)} miles into the drive)`).join('\n');
 	try {
 		const res = await claude().messages.parse(
 			{
@@ -160,12 +165,15 @@ export async function draftPrompts(settings: GameSettings, aiCount = 4): Promise
 Hard rules: under 15 words; shootable in one photo in under five minutes; clear enough to judge; originals only
 (no slogans, lyrics or characters); no real names or personal details; never require photographing strangers
 without asking (say "with permission" when people are involved); nothing illegal, dangerous or trespassing;
-road trips: nothing for the driver, mark car prompts passengers_only; never reward drinking more or faster.
+road trips: nothing for the driver, mark car prompts passengers_only; prompts set at a spot along the drive must be
+shootable from a passenger seat while driving past (passengers_only true), unless they clearly say "at a stop";
+never claim facts about a real place you aren't sure of; never reward drinking more or faster.
 Rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.`,
 				messages: [
 					{
 						role: 'user',
-						content: `Write ${aiCount} new prompts for a ${settings.occasion.replace('_', ' ')} game rated ${settings.rating}.
+						content: `Write ${aiCount + spots.length} new prompts for a ${settings.occasion.replace('_', ' ')} game rated ${settings.rating}.
+${spots.length ? `Places along the drive, by number:\n${spotList}\nWrite exactly one prompt for each numbered place, naming the place (spot = its number). The other ${aiCount} prompts work anywhere (spot = -1).` : 'Every prompt has spot = -1.'}
 Theme packs: ${settings.packs.join(', ')}.
 ${settings.destination ? `They are headed to: ${settings.destination.name}. Up to two prompts may be set there (at_destination true).` : 'No destination; every prompt must work anywhere.'}
 Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
@@ -182,6 +190,29 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 			if (!text || text.split(/\s+/).length > 15 || seen.has(text.toLowerCase())) continue;
 			if (!ratingAllowed(p.rating as Rating, settings.rating) || failsRatingCheck(text, settings.rating) || personalDetailIssue(text)) continue;
 			if (p.at_destination && !settings.destination) continue;
+			const spot = p.spot >= 0 ? spots[p.spot] : undefined;
+			if (p.spot >= 0) {
+				// a prompt for a place along the drive: replace that place's library prompt
+				const idx = spot ? settings.route!.spots.indexOf(spot) : -1;
+				if (!spot || idx === -1) continue;
+				const targetId = spotPromptId(spot, idx);
+				const slot = base.findIndex((b) => b.id === targetId);
+				if (slot === -1) continue;
+				seen.add(text.toLowerCase());
+				base[slot] = {
+					...base[slot],
+					id: `ai-${targetId}`,
+					text,
+					rating: p.rating as Rating,
+					type: p.type,
+					difficulty: p.difficulty,
+					involvesPeople: p.involves_people,
+					passengersOnly: p.passengers_only,
+					source: 'ai',
+					points: tuning.points[p.difficulty]
+				};
+				continue;
+			}
 			const prompt: Prompt = {
 				id: `ai-${Date.now().toString(36)}-${i}`,
 				text,
@@ -202,7 +233,7 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 		// keep the two easy openers, then swap AI prompts in for library ones of the same difficulty
 		const out = [...base];
 		for (const f of fresh) {
-			const idx = out.findIndex((p, j) => j >= 2 && p.source === 'library' && p.difficulty === f.difficulty);
+			const idx = out.findIndex((p, j) => j >= 2 && p.source === 'library' && !isRoutePrompt(p) && p.difficulty === f.difficulty);
 			if (idx !== -1) out[idx] = f;
 		}
 		return out;

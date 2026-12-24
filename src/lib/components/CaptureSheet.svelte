@@ -156,7 +156,7 @@
 					file,
 					fix,
 					fromCamera,
-					demo: isMock ? { destination: session.game?.destination ?? null, startedAt: session.game?.startedAt ?? null, durationMin: session.game?.timerMinutes ?? 60 } : null
+					demo: isMock && session.game ? session.game : null
 				})
 			]);
 			const input = {

@@ -142,6 +142,7 @@ export function createSupabaseBackend(): Backend {
 		toggleFavorite: (gameId, _playerId, photoId) => action(gameId, { action: 'favorite', photoId }),
 		setPreset: (gameId, _playerId, preset) => action(gameId, { action: 'preset', preset }),
 		timeWarning: (gameId, minutes) => action(gameId, { action: 'time_warning', minutes }),
+		unlockPrompt: (gameId, promptId, how) => action(gameId, how === 'host' ? { action: 'unlock', promptId, host: true } : { action: 'unlock', promptId, lat: how.near.lat, lng: how.near.lng }),
 		async photoUrl(gameId, key) {
 			const cacheKey = `${gameId}/${key}`;
 			const hit = urls.get(cacheKey);

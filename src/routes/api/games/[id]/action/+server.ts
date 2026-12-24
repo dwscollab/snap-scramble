@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { canFavorite } from '$lib/game/rules';
+import { openRoutePrompt } from '$lib/game/route';
 import type { PresetId } from '$lib/game/types';
 import { requireMember, settle } from '$lib/server/games';
 import { hostLine } from '$lib/server/ai';
@@ -13,11 +14,12 @@ type Body =
 	| { action: 'rule'; photoId: string; ruling: 'pass' | 'fail' }
 	| { action: 'favorite'; photoId: string }
 	| { action: 'preset'; preset: PresetId }
-	| { action: 'time_warning'; minutes: number };
+	| { action: 'time_warning'; minutes: number }
+	| { action: 'unlock'; promptId: string; host?: boolean; lat?: number; lng?: number };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const body = (await request.json()) as Body;
-	const hostOnly = ['start', 'end', 'finish', 'rule', 'time_warning'].includes(body.action);
+	const hostOnly = ['start', 'end', 'finish', 'rule', 'time_warning'].includes(body.action) || (body.action === 'unlock' && !!body.host);
 	const { snapshot: s, player, isHost } = await requireMember(locals, params.id, { host: hostOnly });
 	const db = supabaseAdmin();
 	const now = new Date();
@@ -72,6 +74,18 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		case 'time_warning': {
 			const text = await hostLine(s.game.characterId, s.game.rating, 'time_warning', { minutes: body.minutes });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'time_warning', text });
+			break;
+		}
+		case 'unlock': {
+			if (s.game.status !== 'live') error(400, 'The hunt isn\'t running');
+			const pos = Number.isFinite(body.lat) && Number.isFinite(body.lng) ? { lat: body.lat!, lng: body.lng! } : null;
+			if (!body.host && !pos) error(400, 'Location needed');
+			const res = openRoutePrompt(s.game, body.promptId, body.host ? 'host' : { near: pos! }, now.getTime());
+			if (!res) break; // already open, not a route prompt, or not close enough yet
+			// Prototype: last write wins if two phones open prompts at the same moment.
+			await db.from('games').update({ prompts: res.prompts }).eq('id', s.game.id);
+			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { prompt: res.opened.text, place: res.opened.place?.name });
+			await db.from('host_lines').insert({ game_id: s.game.id, event: 'prompt_drop', text });
 			break;
 		}
 		default:

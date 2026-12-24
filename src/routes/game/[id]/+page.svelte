@@ -14,6 +14,8 @@
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { GamePrompt, Photo, PresetId } from '$lib/game/types';
 	import { flush, onQueueChange } from '$lib/photo/queue';
+	import { demoDrive, demoLocation } from '$lib/photo/location';
+	import { isLocked, isRoutePrompt, kmAhead, milesLabel, shouldUnlock } from '$lib/game/route';
 	import { demoBuild, isMock } from '$lib/services/env';
 	import { ui } from '$lib/ui/theme.svelte';
 
@@ -94,6 +96,56 @@
 		return () => clearInterval(t);
 	});
 
+	// --- route prompts: they open as someone in the car gets close ---
+	const locked = $derived(game ? game.prompts.filter(isLocked).sort((a, b) => (a.alongKm ?? 0) - (b.alongKm ?? 0)) : []);
+	const openPrompts = $derived(game ? game.prompts.filter((p) => !isLocked(p)) : []);
+	let here = $state<{ lat: number; lng: number } | null>(null);
+	let geoOff = $state(false);
+	const asked = new Set<string>();
+	// Watch only while the hunt is live, there's something left to open, and this phone
+	// shows prompts (a passenger) or runs the game. Drivers' phones stay out of it.
+	const watching = $derived(!!game && game.status === 'live' && locked.length > 0 && (session.isHost || (playing && passenger === true)));
+	$effect(() => {
+		if (!watching || !game) return;
+		const g = game;
+		if (isMock) {
+			const tick = () => (here = demoLocation(g, Date.now(), 0));
+			tick();
+			const t = setInterval(tick, 4000);
+			return () => clearInterval(t);
+		}
+		if (!('geolocation' in navigator)) {
+			geoOff = true;
+			return;
+		}
+		const w = navigator.geolocation.watchPosition(
+			(pos) => {
+				geoOff = false;
+				here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+			},
+			() => (geoOff = true),
+			{ enableHighAccuracy: false, maximumAge: 60_000, timeout: 30_000 }
+		);
+		return () => navigator.geolocation.clearWatch(w);
+	});
+	$effect(() => {
+		if (!here || !game) return;
+		const pos = here;
+		for (const p of locked) {
+			if (asked.has(p.id) || !shouldUnlock(p, pos, game.route)) continue;
+			asked.add(p.id);
+			void session.api().then((b) => b.unlockPrompt(game.id, p.id, { near: pos })).catch(() => asked.delete(p.id));
+		}
+	});
+	function openNow(p: GamePrompt) {
+		void act((b) => b.unlockPrompt(game!.id, p.id, 'host'));
+	}
+	function driveAhead() {
+		if (!game) return;
+		demoDrive.skip(game.id, 10);
+		here = demoLocation(game, Date.now(), 0);
+	}
+
 	function setPassenger(v: boolean) {
 		passenger = v;
 		try {
@@ -121,6 +173,34 @@
 		return photoFor(s, meId, prompt.id)?.status ?? null;
 	}
 </script>
+
+{#snippet comingUp()}
+	{#if game && locked.length}
+		<section class="panel stack coming" aria-labelledby="coming-title">
+			<h2 id="coming-title">Coming up on the drive</h2>
+			<p class="muted small">
+				{locked.length === 1 ? 'This prompt opens' : 'These prompts open'} when someone in the car gets within about {milesLabel(tuning.routeUnlockKm)}.
+				{geoOff && !isMock ? (session.isHost ? 'Location is off on this phone, so you can open them by hand.' : 'Location is off on this phone. Another phone or the host can open them.') : ''}
+			</p>
+			<ol class="upcoming">
+				{#each locked as p (p.id)}
+					{const ahead = $derived(kmAhead(p, here, game.route))}
+					<li>
+						<span class="lock" aria-hidden="true">🔒</span>
+						<span>
+							<strong>Near {p.place?.name}</strong>
+							<span class="small muted">{ahead === null ? `${milesLabel(p.alongKm ?? 0)} into the drive` : ahead < 1 ? 'opening any moment' : `about ${milesLabel(ahead)} ahead`} · {p.points} pts</span>
+						</span>
+						{#if session.isHost}<button class="btn small quiet" onclick={() => openNow(p)} aria-label="Open now: the prompt near {p.place?.name}">Open now</button>{/if}
+					</li>
+				{/each}
+			</ol>
+			{#if isMock && session.isHost && game.status === 'live'}
+				<button class="btn small quiet" onclick={driveAhead}>Drive ahead 10 minutes (demo)</button>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
 
 <svelte:head><title>{game ? `${game.title} · Snap Scramble` : 'Snap Scramble'}</title></svelte:head>
 
@@ -227,6 +307,7 @@
 			{#if tab === 'prompts'}
 				{#if !playing}
 					<p class="notice">You're running this game. Players' photos show up in the feed and on the map.</p>
+					{@render comingUp()}
 				{:else if game.occasion === 'road_trip' && passenger !== true}
 					<section class="panel stack">
 						<h2>Are you a passenger?</h2>
@@ -239,14 +320,14 @@
 					</section>
 				{:else}
 					<ol class="prompts">
-						{#each game.prompts as p (p.id)}
+						{#each openPrompts as p (p.id)}
 							{const st = $derived(statusOf(p))}
 							<li>
 								<button class={['pcard', { 'done': st === 'pass' }]} onclick={() => (shooting = p)}>
 									<span class="ptext">{p.text}</span>
 									<span class="pmeta">
 										<span class="badge">{p.points} pts</span>
-										{#if p.place}<span class="badge">near {p.place.name}</span>{/if}
+										{#if p.place}<span class="badge">{isRoutePrompt(p) ? 'on the drive, near' : 'near'} {p.place.name}</span>{/if}
 										{#if p.involvesPeople}<span class="badge">ask first</span>{/if}
 										{#if st === 'pass'}<span class="badge accent">counted</span>{:else if st === 'voting'}<span class="badge">vote</span>{:else if st === 'judging'}<span class="badge">judging</span>{:else if st === 'host'}<span class="badge">host call</span>{:else if st === 'fail'}<span class="badge">try again</span>{/if}
 									</span>
@@ -254,6 +335,7 @@
 							</li>
 						{/each}
 					</ol>
+					{@render comingUp()}
 					<div class="row">
 						<button class="btn small quiet" onclick={() => { myPreset = session.player?.preset ?? 'none'; showPreset = !showPreset; }}>My photo look</button>
 					</div>
@@ -279,7 +361,7 @@
 					{/each}
 				</div>
 			{:else if tab === 'map'}
-				<MapView photos={s.photos} destination={game.destination} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
+				<MapView photos={s.photos} destination={game.destination} route={game.route} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
 				<table class="scores on-card">
 					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>
@@ -359,9 +441,9 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr));
 		gap: 4px;
-		background: rgba(0, 0, 0, 0.3);
-		backdrop-filter: blur(8px);
-		-webkit-backdrop-filter: blur(8px);
+		/* solid, so the tab labels stay readable when the bar sits over light prompt cards */
+		background: color-mix(in srgb, var(--bg) 72%, #000);
+		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
 		padding: 4px;
 		border-radius: 999px;
 	}
@@ -376,6 +458,22 @@
 	.tabs button[aria-pressed='true'] {
 		background: var(--accent);
 		color: var(--accent-ink);
+	}
+	.upcoming {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: 8px;
+	}
+	.upcoming li {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		gap: 10px;
+		align-items: center;
+	}
+	.upcoming li > span:nth-child(2) {
+		display: grid;
 	}
 	.prompts {
 		list-style: none;

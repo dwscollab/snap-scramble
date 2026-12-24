@@ -18,6 +18,26 @@ export interface Place {
 	placeId?: string;
 }
 
+/** A town or landmark along the drive that route prompts are set at. */
+export interface RouteSpot extends Place {
+	kind: 'town' | 'landmark';
+	/** How far along the route it is, in km from the start. */
+	alongKm: number;
+}
+
+/** The drive for a road trip: start, optional stops, the road itself and spots along it. */
+export interface TripRoute {
+	start: Place;
+	stops: Place[];
+	/** The road as [lat, lng] points, thinned to a few hundred. */
+	path: [number, number][];
+	distanceKm: number;
+	durationMin: number;
+	spots: RouteSpot[];
+	/** 'google' (Routes + Places), 'demo' (pretend drive) or 'straight' (no route service, a straight line). */
+	source: 'google' | 'demo' | 'straight';
+}
+
 /** A prompt in the library or in a game's list. */
 export interface Prompt {
 	id: string;
@@ -40,6 +60,11 @@ export interface Prompt {
 export interface GamePrompt extends Omit<Prompt, 'location'> {
 	place: Place | null;
 	points: number;
+	/** Route prompts: how far along the drive the place is. They stay locked until someone gets close. */
+	alongKm?: number;
+	/** When a route prompt opened, and how (someone got close, or the host opened it). */
+	unlockedAt?: number | null;
+	unlockedBy?: 'near' | 'host' | null;
 }
 
 export interface Character {
@@ -75,6 +100,8 @@ export interface GameSettings {
 	judging: Judging;
 	characterId: string;
 	destination: Place | null;
+	/** Road trips: the planned drive, for prompts along the way. */
+	route?: TripRoute | null;
 	afterDark: boolean;
 }
 

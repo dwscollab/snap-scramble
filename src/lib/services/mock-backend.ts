@@ -6,6 +6,7 @@ import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, toggleFavorite
 import type { Game, GameSnapshot, Photo, Player } from '$lib/game/types';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
 import { demoLocation } from '$lib/photo/location';
+import { isLocked, openRoutePrompt } from '$lib/game/route';
 import { demoPhoto } from '$lib/photo/demo-photo';
 import { kv } from '$lib/photo/idb';
 import { ai } from './ai';
@@ -241,6 +242,7 @@ export function createMockBackend(): Backend {
 			if (s.game.status !== 'live') throw new Error('The game isn\'t running');
 			const prompt = s.game.prompts.find((p) => p.id === input.promptId);
 			if (!prompt) throw new Error('Unknown prompt');
+			if (isLocked(prompt)) throw new Error('That prompt opens when you get close to it');
 			const id = makeId('ph_');
 			const key = `${id}.img`;
 			const originalKey = `${id}.orig`;
@@ -315,6 +317,20 @@ export function createMockBackend(): Backend {
 			write(cur);
 		},
 
+		async unlockPrompt(gameId, promptId, how) {
+			const s = read(gameId);
+			if (!s || s.game.status !== 'live') return;
+			const res = openRoutePrompt(s.game, promptId, how);
+			if (!res) return;
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { prompt: res.opened.text, place: res.opened.place?.name } });
+			await mutate(gameId, (cur) => {
+				const again = openRoutePrompt(cur.game, promptId, how);
+				if (!again) return;
+				cur.game.prompts = again.prompts;
+				cur.lines.push({ id: makeId('l_'), at: Date.now(), event: 'prompt_drop', text });
+			});
+		},
+
 		async photoUrl(gameId, key) {
 			const cacheKey = `${gameId}/${key}`;
 			const hit = urlCache.get(cacheKey);
@@ -365,13 +381,12 @@ export function createMockBackend(): Backend {
 			if (s.game.status === 'live' && Math.random() < 0.45) {
 				const bot = bots[Math.floor(Math.random() * bots.length)];
 				const done = new Set(s.photos.filter((p) => p.playerId === bot.id).map((p) => p.promptId));
-				const open = s.game.prompts.filter((p) => !done.has(p.id));
+				const open = s.game.prompts.filter((p) => !done.has(p.id) && !isLocked(p));
 				if (open.length) {
 					const prompt = open[Math.floor(Math.random() * Math.min(open.length, 4))];
 					const seed = Math.floor(Math.random() * 1000);
 					const { image, judge } = await demoPhoto(prompt.text, seed);
-					const dur = s.game.timerMinutes ?? 60;
-					let loc = demoLocation(s.game.destination, s.game.startedAt, dur);
+					let loc = demoLocation({ ...s.game });
 					if (prompt.place && Math.random() < 0.8) loc = { ...loc, lat: prompt.place.lat + (Math.random() - 0.5) * 0.004, lng: prompt.place.lng + (Math.random() - 0.5) * 0.004 };
 					await b.submitPhoto(gameId, { playerId: bot.id, promptId: prompt.id, image, original: image, judgeImage: judge, preset: bot.preset, location: loc });
 				}

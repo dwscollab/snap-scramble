@@ -10,7 +10,8 @@
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
 	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
 	import { makeId } from '$lib/game/rules';
-	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating } from '$lib/game/types';
+	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
+	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, TripRoute } from '$lib/game/types';
 	import { ai } from '$lib/services/ai';
 	import { backend, me } from '$lib/services/backend';
 	import { services } from '$lib/services/env';
@@ -38,6 +39,25 @@
 	let destination = $state<Place | null>(null);
 	let destQuery = $state('');
 	let destResults = $state<Place[]>([]);
+	// road trip: where you start, optional stops, and the planned drive
+	let start = $state<Place | null>(null);
+	let startQuery = $state('');
+	let startResults = $state<Place[]>([]);
+	let stops = $state<Place[]>([]);
+	let stopQuery = $state('');
+	let stopResults = $state<Place[]>([]);
+	let route = $state<TripRoute | null>(null);
+	let planning = $state(false);
+	let routeNote = $state<string | null>(null);
+	// a new start, stop or destination means the old plan no longer fits
+	const tripKey = $derived(JSON.stringify([start?.name, stops.map((x) => x.name), destination?.name]));
+	$effect(() => {
+		void tripKey;
+		untrack(() => {
+			route = null;
+			routeNote = null;
+		});
+	});
 
 	const ratings = $derived<Rating[]>(ui.afterDark ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
 	const availablePacks = $derived(packsFor(rating, occasion, ui.afterDark));
@@ -72,6 +92,39 @@
 		if (destResults.length === 1 && services.geo === 'mock') destination = destResults[0];
 	}
 
+	async function searchPlace(e: SubmitEvent, role: 'start' | 'stop') {
+		e.preventDefault();
+		const q = role === 'start' ? startQuery : stopQuery;
+		const found = await geo.search(q, role);
+		if (role === 'start') {
+			startResults = found;
+			if (found.length === 1 && services.geo === 'mock') start = found[0];
+		} else {
+			stopResults = found;
+			if (found.length === 1 && services.geo === 'mock') addStop(found[0]);
+		}
+	}
+	function addStop(p: Place) {
+		if (stops.length >= 3 || stops.some((x) => x.name === p.name)) return;
+		stops = [...stops, p];
+		stopQuery = '';
+		stopResults = [];
+	}
+	async function planDrive() {
+		if (!start || !destination) return;
+		planning = true;
+		routeNote = null;
+		const planned = await geo.route($state.snapshot(start), $state.snapshot(destination), $state.snapshot(stops));
+		planning = false;
+		route = planned;
+		if (!planned) routeNote = 'The route couldn\'t be planned right now. The hunt still works with car classics and prompts where you\'re headed.';
+		else if (!planned.spots.length) routeNote = 'No towns or landmarks turned up along this drive, so the prompts stay car classics and destination ones.';
+	}
+	function removeSpot(name: string) {
+		if (!route) return;
+		route = { ...route, spots: route.spots.filter((x) => x.name !== name) };
+	}
+
 	const settings = $derived<GameSettings>({
 		title: title.trim() || (occasions.find((o) => o.id === occasion)?.label ?? 'Snap Scramble'),
 		occasion,
@@ -83,6 +136,7 @@
 		judging,
 		characterId,
 		destination,
+		route: occasion === 'road_trip' ? route : null,
 		afterDark: ui.afterDark
 	});
 
@@ -94,7 +148,7 @@
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
-	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null]));
+	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null]));
 	$effect(() => {
 		void listKey;
 		untrack(() => {
@@ -167,6 +221,21 @@
 			<p class="muted small">{occasions.find((o) => o.id === occasion)?.blurb}</p>
 			<label class="field"><span>Name this hunt</span><input type="text" maxlength="60" placeholder={settings.title} bind:value={title} /></label>
 			{#if occasion === 'road_trip'}
+				<form class="stack" onsubmit={(e) => searchPlace(e, 'start')}>
+					<label class="field"><span>Starting from</span>
+						<input type="search" placeholder="Home, a town or an address" bind:value={startQuery} />
+					</label>
+					<button class="btn small quiet" type="submit">Find start</button>
+				</form>
+				{#if startResults.length > 1 || (services.geo !== 'mock' && startResults.length)}
+					<div class="chips">
+						{#each startResults as d (d.placeId ?? d.name)}
+							<button class="chip" aria-pressed={start?.name === d.name} onclick={() => (start = d)}>{d.name}</button>
+						{/each}
+					</div>
+				{/if}
+				{#if start}<p class="small">Start: <strong>{start.name}</strong> <button class="btn small quiet" onclick={() => (start = null)} aria-label="Clear the start">Clear</button></p>{/if}
+
 				<form class="stack" onsubmit={searchDest}>
 					<label class="field"><span>Where are you headed? (place prompts count near there)</span>
 						<input type="search" placeholder="Arena, stadium or town" bind:value={destQuery} />
@@ -180,7 +249,55 @@
 						{/each}
 					</div>
 				{/if}
-				{#if destination}<p class="small">Destination: <strong>{destination.name}</strong> <button class="btn small quiet" onclick={() => (destination = null)}>Clear</button></p>{/if}
+				{#if destination}<p class="small">Destination: <strong>{destination.name}</strong> <button class="btn small quiet" onclick={() => (destination = null)} aria-label="Clear the destination">Clear</button></p>{/if}
+
+				{#if stops.length < 3}
+					<form class="stack" onsubmit={(e) => searchPlace(e, 'stop')}>
+						<label class="field"><span>Stops on the way (optional, up to 3)</span>
+							<input type="search" placeholder="Lunch spot, a friend's town" bind:value={stopQuery} />
+						</label>
+						<button class="btn small quiet" type="submit" disabled={!stopQuery.trim()}>Add stop</button>
+					</form>
+				{/if}
+				{#if stopResults.length > 1 || (services.geo !== 'mock' && stopResults.length)}
+					<div class="chips">
+						{#each stopResults as d (d.placeId ?? d.name)}
+							<button class="chip" onclick={() => addStop(d)}>Add {d.name}</button>
+						{/each}
+					</div>
+				{/if}
+				{#if stops.length}
+					<ul class="plain small">
+						{#each stops as st (st.name)}
+							<li>Stop: <strong>{st.name}</strong> <button class="btn small quiet" onclick={() => (stops = stops.filter((x) => x.name !== st.name))} aria-label="Remove the stop {st.name}">Remove</button></li>
+						{/each}
+					</ul>
+				{/if}
+
+				<div class="stack route">
+					<button class="btn small" onclick={planDrive} disabled={!start || !destination || planning}>
+						{planning ? 'Planning the drive…' : route ? 'Plan the drive again' : 'Plan the drive'}
+					</button>
+					{#if !start || !destination}<p class="muted small">Add where you start and where you're headed to get prompts at towns and landmarks along the way. They open as you get close.</p>{/if}
+					{#if route}
+						<p class="small" role="status">
+							About {milesLabel(route.distanceKm)}, {durationLabel(route.durationMin)}.
+							{route.spots.length ? `${route.spots.length} ${route.spots.length === 1 ? 'place' : 'places'} along the way for prompts.` : ''}
+							{route.source === 'demo' ? 'This is a pretend drive with made-up places for the demo.' : ''}
+						</p>
+						{#if route.spots.length}
+							<ol class="spots small" aria-label="Places along the drive">
+								{#each route.spots as sp (sp.name)}
+									<li>
+										<span><strong>{sp.name}</strong> · {sp.kind}, {milesLabel(sp.alongKm)} in</span>
+										<button class="btn small quiet" onclick={() => removeSpot(sp.name)} aria-label="Skip {sp.name}">Skip</button>
+									</li>
+								{/each}
+							</ol>
+						{/if}
+					{/if}
+					{#if routeNote}<p class="notice" role="status">{routeNote}</p>{/if}
+				</div>
 			{/if}
 		</section>
 
@@ -235,7 +352,7 @@
 			<ol class="plist">
 				{#each prompts as p (p.id)}
 					<li>
-						<span class="ptext">{p.text}{#if p.place}<span class="badge">near {p.place.name}</span>{/if}{#if p.placeholder}<span class="badge">placeholder</span>{/if}</span>
+						<span class="ptext">{p.text}{#if isRoutePrompt(p)}<span class="badge">on the drive, opens near {p.place?.name}</span>{:else if p.place}<span class="badge">near {p.place.name}</span>{/if}{#if p.placeholder}<span class="badge">placeholder</span>{/if}</span>
 						<span class="pmeta">{p.points}</span>
 						<button class="btn small quiet" onclick={() => swap(p.id)} aria-label="Swap {p.text}">Swap</button>
 						<button class="btn small quiet" onclick={() => remove(p.id)} aria-label="Remove {p.text}"><span aria-hidden="true">✕</span></button>
@@ -281,6 +398,30 @@
 		font-weight: 700;
 		color: var(--card-muted);
 		font-size: 0.875rem;
+	}
+	.plain {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: 4px;
+	}
+	.route {
+		border-top: 1px solid color-mix(in srgb, var(--card-ink) 12%, transparent);
+		padding-top: 12px;
+	}
+	.spots {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: 4px;
+	}
+	.spots li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 8px;
+		align-items: center;
 	}
 	.nowrap {
 		flex-wrap: nowrap;
