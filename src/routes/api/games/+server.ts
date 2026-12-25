@@ -53,7 +53,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!game) error(500, 'Could not create a game code');
 
 	const key = b64encode(crypto.getRandomValues(new Uint8Array(32)));
-	await db.schema('private').from('game_keys').insert({ game_id: game.id, key_b64: key });
+	// Stored in the private schema through a server-only function (see schema.sql).
+	const { error: ke } = await db.rpc('game_key_put', { g: game.id, k: key });
+	if (ke) {
+		await db.from('games').delete().eq('id', game.id);
+		error(500, `Could not save the game's photo key: ${ke.message}`);
+	}
 	const { data: player, error: pe } = await db
 		.from('players')
 		.insert({ game_id: game.id, user_id: user.id, nickname: cleanNickname(host.nickname) || 'Host', preset: host.preset, is_host: true, consent_at: settings.afterDark ? new Date().toISOString() : null })

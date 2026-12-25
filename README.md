@@ -85,7 +85,8 @@ Do these once. Keys go only in Vercel's settings (and a local `.env` that is nev
 ### 2. Supabase (data, sign-in, live updates)
 
 1. Create a project on the free plan.
-2. SQL editor > New query > paste `supabase/schema.sql` > Run. This creates the tables, row-level security, the private key table and the realtime publication.
+2. SQL editor > New query > paste `supabase/schema.sql` > Run. This creates the tables, row-level security, the private key table, the table grants and the realtime publication. It's safe to run again after an update.
+   Project Settings > Data API: keep `public` in the exposed schemas. The `private` schema stays unexposed; the server reaches photo keys through two server-only functions.
 3. Authentication > Sign In / Providers: turn on **Anonymous sign-ins** (guests) and keep **Email** on.
 4. Authentication > URL Configuration: set the **Site URL** to your Vercel address (for example `https://snap-scramble.vercel.app`) and add `https://snap-scramble.vercel.app/**` under **Redirect URLs** (add a preview pattern too if you test previews, like `https://*-yourteam.vercel.app/**`).
 5. Sign-in email: Supabase's default Magic Link email works as is. Its link goes to `/auth/callback`, which signs the host in and returns them to the page they started from. Open it in the same browser you asked from (the link carries a one-time check stored in that browser). If the Redirect URLs entry is missing, the link lands on the home page and still signs you in, but doesn't return you to setup.

@@ -98,7 +98,23 @@ create table if not exists private.game_keys (
 	key_b64 text not null,
 	created_at timestamptz not null default now()
 );
-revoke all on schema private from anon, authenticated;
+revoke all on schema private from public, anon, authenticated;
+
+-- The server reaches the keys only through these two functions, so the private
+-- schema never has to be exposed to the Data API. Only the service role
+-- (the server's secret key) may call them.
+create or replace function public.game_key_put(g uuid, k text)
+returns void language sql security definer set search_path = '' as $$
+	insert into private.game_keys (game_id, key_b64) values (g, k) on conflict (game_id) do nothing;
+$$;
+create or replace function public.game_key_get(g uuid)
+returns text language sql stable security definer set search_path = '' as $$
+	select key_b64 from private.game_keys where game_id = g;
+$$;
+revoke all on function public.game_key_put(uuid, text) from public, anon, authenticated;
+revoke all on function public.game_key_get(uuid) from public, anon, authenticated;
+grant execute on function public.game_key_put(uuid, text) to service_role;
+grant execute on function public.game_key_get(uuid) to service_role;
 
 create index if not exists players_user_idx on public.players (user_id);
 create index if not exists photos_game_idx on public.photos (game_id);
@@ -146,3 +162,18 @@ exception when duplicate_object then null; end $$;
 
 -- Keep-alive target for the daily cron (cheap, no data).
 create or replace function public.keepalive() returns int language sql stable as $$ select 1 $$;
+revoke all on function public.keepalive() from public, anon, authenticated;
+grant execute on function public.keepalive() to service_role;
+
+-- Table grants. Newer Supabase projects don't always give the API roles access
+-- to tables made in the SQL editor, so grant exactly what the app uses:
+-- the server (service role) reads and writes everything; signed-in phones
+-- (including guests) only read, and RLS above limits them to their own games;
+-- the public anon role gets nothing.
+grant usage on schema public to service_role, authenticated;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant select on public.games, public.players, public.photos, public.votes, public.favorites, public.host_lines to authenticated;
+revoke all on all tables in schema public from anon;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public grant usage, select on sequences to service_role;

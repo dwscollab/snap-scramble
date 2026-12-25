@@ -7,8 +7,9 @@ import type { RequestHandler } from './$types';
 // decrypt after download, so R2 only ever holds ciphertext.
 export const GET: RequestHandler = async ({ params, locals, setHeaders }) => {
 	await requireMember(locals, params.id);
-	const { data } = await supabaseAdmin().schema('private').from('game_keys').select('key_b64').eq('game_id', params.id).maybeSingle();
+	const { data, error: e } = await supabaseAdmin().rpc('game_key_get', { g: params.id });
+	if (e) error(500, `Could not read the game's photo key: ${e.message}`);
 	if (!data) error(410, 'This game\'s photos have been deleted');
 	setHeaders({ 'cache-control': 'private, no-store' });
-	return json({ key: data.key_b64 });
+	return json({ key: data as string });
 };
