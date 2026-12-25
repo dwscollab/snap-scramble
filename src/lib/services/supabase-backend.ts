@@ -3,6 +3,7 @@
 // game's row for live updates, and photos encrypted on the phone then uploaded
 // straight to Cloudflare R2 with short-lived links.
 import { createBrowserClient } from '@supabase/ssr';
+import { signInExpired } from '$lib/game/config';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GameSnapshot, Photo } from '$lib/game/types';
 import { decryptBlob, encryptBlob, sniffType } from '$lib/photo/crypto';
@@ -52,7 +53,12 @@ export function createSupabaseBackend(): Backend {
 	return {
 		kind: 'supabase',
 		async hostSession() {
+			// Stays signed in on this phone (the session refreshes itself) until a month after signing in.
 			const { data } = await sb.auth.getUser();
+			if (signInExpired(data.user)) {
+				await sb.auth.signOut({ scope: 'local' });
+				return null;
+			}
 			if (!data.user || data.user.is_anonymous) return null;
 			return { userId: data.user.id, email: data.user.email ?? null };
 		},

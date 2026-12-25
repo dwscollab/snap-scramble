@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { redirect, type Handle } from '@sveltejs/kit';
 import { enabled, serverEnv } from '$lib/server/env';
 import { finishEmailLink, linkParams } from '$lib/server/auth-link';
+import { signInExpired } from '$lib/game/config';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (enabled.supabase && serverEnv.supabaseAnonKey) {
@@ -21,7 +22,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// getUser() asks Supabase Auth to validate the session instead of trusting the cookie.
 	event.locals.getUser = () =>
 		(cached ??= event.locals.supabase
-			? event.locals.supabase.auth.getUser().then(({ data, error }) => (error ? null : data.user))
+			? event.locals.supabase.auth.getUser().then(async ({ data, error }) => {
+					if (error || !data.user) return null;
+					// A month after signing in, hosts sign in again (the free plan has no session time limit).
+					if (signInExpired(data.user)) {
+						await event.locals.supabase!.auth.signOut({ scope: 'local' }).catch(() => {});
+						return null;
+					}
+					return data.user;
+				})
 			: Promise.resolve(null));
 
 	// Safety net: if Supabase sent the email link to the Site URL instead of

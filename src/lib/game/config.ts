@@ -27,8 +27,20 @@ export const tuning = {
 	routeSpotsMax: 6,
 	routePromptShare: 0.34,
 	/** Spots farther than this from the road are skipped (no detours). */
-	routeMaxOffKm: 6
+	routeMaxOffKm: 6,
+	/** Signed-in hosts stay signed in on their phone this long, then sign in again. */
+	signInDays: 30
 };
+
+/**
+ * Has an email sign-in passed its time limit? Counts from the last real sign-in
+ * (Supabase's last_sign_in_at, which a background token refresh doesn't move).
+ * Guests (anonymous) never expire this way.
+ */
+export function signInExpired(user: { is_anonymous?: boolean; last_sign_in_at?: string | null } | null, now = Date.now()): boolean {
+	if (!user || user.is_anonymous || !user.last_sign_in_at) return false;
+	return now - new Date(user.last_sign_in_at).getTime() > tuning.signInDays * 24 * 60 * 60 * 1000;
+}
 
 export const ratingOrder: Rating[] = ['family', 'teen', '21plus', '18plus'];
 
