@@ -151,7 +151,7 @@ const promptSchema = {
  */
 export async function draftPrompts(settings: GameSettings, aiCount = 4): Promise<GamePrompt[]> {
 	const base = buildPromptList(settings);
-	if (!enabled.claude || settings.rating === '18plus') return base; // adult packs: placeholders only in the prototype
+	if (!enabled.claude || settings.rating === '18plus') return base; // 18+ uses the hand-checked After Dark pack only
 	// Road trips with a planned route: one prompt per chosen town or landmark along the drive.
 	const spots = settings.route ? spreadPick(settings.route.spots, routePromptCount(settings)) : [];
 	const spotList = spots.map((sp, i) => `${i}: ${sp.name.replace(/\s*\(demo[^)]*\)/i, '')} (${sp.kind}, about ${Math.round(sp.alongKm * 0.62)} miles into the drive)`).join('\n');
@@ -168,7 +168,13 @@ without asking (say "with permission" when people are involved); nothing illegal
 road trips: nothing for the driver, mark car prompts passengers_only; prompts set at a spot along the drive must be
 shootable from a passenger seat while driving past (passengers_only true), unless they clearly say "at a stop";
 never claim facts about a real place you aren't sure of; never reward drinking more or faster.
-Rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.`,
+Rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.
+For games rated 21plus, be bold and cheeky, like the best night out: innuendo, double meanings, flirty dares
+between players in the group, romance-novel and perfume-ad poses, toasts, bar games and party energy. Don't
+write tame "spot a neon sign" prompts for 21plus unless they have a twist. Flirting and dares stay inside the
+group; anyone outside it only "with permission". Suggestive is fine; no nudity, no sex acts, nothing intimate
+on camera, nothing that pressures someone who opts out. Drinking themes are fine, but never reward drinking
+more or faster (no chugging, no shots for points, no "most drinks").`,
 				messages: [
 					{
 						role: 'user',

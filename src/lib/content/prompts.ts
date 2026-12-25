@@ -1,6 +1,7 @@
 // Starter prompt library (snap-scramble-prompt-writer). Every prompt is original,
 // under 15 words, carries a rating, and follows the hard rules: no real names,
-// no strangers without asking, nothing for the driver, nothing that rewards drinking.
+// no strangers without asking, nothing for the driver, nothing that rewards
+// drinking more or faster. Adult packs are hidden unless After Dark is on.
 import type { Difficulty, Occasion, Prompt, PromptType, Rating } from '$lib/game/types';
 
 export interface Pack {
@@ -23,8 +24,8 @@ export const packs: Pack[] = [
 	{ id: 'party', name: 'Party at home', rating: 'family', occasions: ['party'], blurb: 'Birthday and get-together classics' },
 	{ id: 'explorer', name: 'City explorer', rating: 'teen', occasions: ['party', 'night_out', 'road_trip'], blurb: 'A little bolder, a little farther' },
 	{ id: 'dares', name: 'Mild dares', rating: 'teen', occasions: ['party', 'night_out'], blurb: 'Silly, never mean' },
-	{ id: 'bar', name: 'Bar crawl (tame)', rating: '21plus', occasions: ['night_out'], blurb: 'Night-out spotting. Never rewards drinking', afterDark: true },
-	{ id: 'afterdark', name: 'After Dark party pack', rating: '18plus', occasions: ['night_out', 'party'], blurb: 'Placeholder prompts until the real pack is written', afterDark: true }
+	{ id: 'bar', name: 'Last call', rating: '21plus', occasions: ['night_out', 'party'], blurb: 'Flirty, cheeky bar and party dares. Never rewards drinking more', afterDark: true },
+	{ id: 'afterdark', name: 'After Dark', rating: '18plus', occasions: ['night_out', 'party'], blurb: 'Racy, suggestive dares for consenting adults. No nudity', afterDark: true }
 ];
 
 type Row = [text: string, type: PromptType, difficulty: Difficulty, extra?: Partial<Prompt>];
@@ -140,24 +141,84 @@ export const library: Prompt[] = [
 		['Your best impression of a pigeon', 'creative', 'easy', L],
 		['A selfie with something taller than a bus', 'find_fast', 'medium']
 	]),
+	// 21+: bold night-out energy. Innuendo, flirting and dares stay inside the group;
+	// anyone outside it only with permission. Drinking themes are fine, but nothing
+	// rewards drinking more or faster, and every prompt can be skipped.
 	...pack('bar', [
-		['A neon sign', 'find_fast', 'easy', L],
-		['The bartender\'s best mocktail, styled like a magazine cover', 'creative', 'medium'],
-		['A jukebox or a live band', 'find_fast', 'medium'],
-		['A coaster with a drawing on it', 'object', 'easy', L],
-		['Your crew\'s best "one more round of trivia" pose', 'group', 'medium'],
-		['A chalkboard menu with a pun on it', 'find_fast', 'hard'],
+		['The most flirtatious cocktail garnish in the room', 'object', 'easy', L],
+		['Your best "come here often?" face, aimed at a teammate', 'creative', 'easy', L],
+		['Two teammates sharing one drink with two straws', 'group', 'easy', L],
+		['A drink name that would make your mom blush', 'find_fast', 'medium'],
+		['A sign that sounds dirty out of context', 'find_fast', 'medium'],
+		['The most innuendo-packed item on the menu', 'find_fast', 'medium'],
+		['Your cheesiest pickup line on a napkin, delivered to a teammate', 'creative', 'medium'],
+		['Your crew posed like a steamy romance novel cover', 'group', 'medium'],
+		['A teammate serenading you, straw for a microphone', 'creative', 'easy', L],
+		['Your smolder over the rim of a glass', 'creative', 'easy', L],
+		['Your sultriest bar-stool pose', 'creative', 'easy', L],
+		['A slow dance with a teammate to whatever is playing', 'group', 'medium', L],
+		['A perfume ad, starring two teammates and one cocktail', 'creative', 'medium'],
+		['A teammate whispering a scandalous secret (made up is fine)', 'group', 'easy', L],
+		['Your worst flirting body language, demonstrated', 'group', 'easy', L],
+		['Your crew\'s best "we are definitely not on a date" photo', 'group', 'easy', L],
+		['Your crew re-creating an awkward first-date photo', 'group', 'medium', L],
+		['Your fake engagement announcement, ring made from a straw wrapper', 'group', 'medium'],
+		['Your "walk of shame" strut, fully dressed and very proud', 'creative', 'medium'],
+		['Your most convincing "I am totally sober" face', 'creative', 'easy', L],
+		['Something on tap you\'d never say out loud to your boss', 'find_fast', 'medium'],
+		['The most ridiculous-looking drink in the room', 'find_fast', 'easy', L],
+		['A love note to the jukebox, left on a napkin', 'creative', 'medium'],
+		['Your crew as a boy band or girl group, reunion tour', 'group', 'medium'],
+		['A slow-motion bar fight, nobody touching anybody', 'group', 'medium'],
+		['Two teammates arm-wrestling over the last fry', 'group', 'easy', L],
+		['A dartboard bullseye, or your most confident miss', 'object', 'medium'],
+		['A teammate signing a napkin like a famous celebrity', 'creative', 'easy', L],
+		['The most dramatic toast, glass raised, mid-sentence', 'group', 'easy', L],
+		['Every glass in the crew clinking at once', 'group', 'easy', L],
+		['A drink that matches a teammate\'s personality', 'creative', 'medium'],
+		['A neon sign that could be your dating profile headline', 'find_fast', 'medium'],
+		['A stranger\'s best pickup line, written down with permission', 'creative', 'hard', PEOPLE],
+		['The bartender\'s honest review of your crew, with permission', 'creative', 'hard', PEOPLE],
+		['A bachelor or bachelorette sash on someone else, with permission', 'find_fast', 'hard', PEOPLE],
+		['A stranger\'s tattoo with a story, with permission', 'find_fast', 'hard', PEOPLE],
+		['Your crew\'s "lights just came on at last call" faces', 'group', 'hard'],
+		['A glass of water, because hydration is hot', 'object', 'easy', L],
 		['Your ride home, booked (show the screen)', 'object', 'easy']
 	]),
-	...pack(
-		'afterdark',
-		[1, 2, 3, 4, 5, 6].map((n) => [
-			`After Dark placeholder prompt ${n}`,
-			'creative',
-			n < 4 ? 'easy' : 'medium',
-			{ placeholder: true }
-		] as Row)
-	)
+	// 18+: racier and suggestive, between consenting adults in the game. No nudity, no
+	// sex acts, nothing intimate on camera, nothing with strangers, always skippable.
+	...pack('afterdark', [
+		['A kiss on the cheek, caught at the perfect angle', 'group', 'easy', L],
+		['Your bedroom eyes, aimed straight at the camera', 'creative', 'easy', L],
+		['Your most scandalous pose with a banana', 'creative', 'easy', L],
+		['Something shaped a little too suggestively', 'find_fast', 'medium'],
+		['Something that looks naughty but absolutely isn\'t', 'find_fast', 'medium'],
+		['Something wet, something hard and something long, in one photo', 'find_fast', 'hard'],
+		['The naughtiest emoji pair, made with real objects', 'creative', 'medium'],
+		['A dramatic dip, like the last scene of a romance movie', 'group', 'medium', L],
+		['A teammate sitting on another\'s lap, both trying not to laugh', 'group', 'easy', L],
+		['Your filthiest pickup line, whispered; catch the reaction', 'group', 'easy', L],
+		['A teammate whispering something that makes another blush', 'group', 'medium', L],
+		['A fake hickey, drawn on with lipstick', 'creative', 'medium'],
+		['A love letter to a teammate, written in lipstick on a napkin', 'creative', 'medium'],
+		['The spiciest truth a teammate will write on a napkin', 'creative', 'medium'],
+		['Your sexiest pose with a piece of furniture', 'creative', 'easy', L],
+		['A slow, seductive removal of exactly one sock', 'creative', 'easy', L],
+		['A smoldering hair flip, maximum seduction', 'creative', 'easy', L],
+		['A Victorian-scandal photo of a teammate\'s bare ankle', 'creative', 'easy', L],
+		['Your "I just got lucky" walk', 'creative', 'easy', L],
+		['Your crew\'s sultriest calendar shoot, fully clothed', 'group', 'medium'],
+		['A romance novel cover, one button undone, maximum drama', 'group', 'medium'],
+		['Two teammates staring into each other\'s eyes, way too intensely', 'group', 'easy', L],
+		['Two teammates fake-flirting at maximum cringe', 'group', 'easy', L],
+		['Spin a bottle; the winner gets a kiss on the hand', 'group', 'medium'],
+		['A blindfolded teammate guessing the snack another feeds them', 'group', 'medium'],
+		['Your crew spelling a cheeky word with your bodies', 'group', 'hard'],
+		['A staged "morning after" group photo, everyone fully dressed', 'group', 'medium'],
+		['A teammate\'s best "walk of shame" outfit, borrowed from the crew', 'creative', 'hard'],
+		['Your best impression of a steamy perfume ad, solo', 'creative', 'easy', L],
+		['The most suggestive thing on the menu, ordered with a straight face', 'find_fast', 'hard']
+	])
 ];
 
 export function packsFor(rating: Rating, occasion: string, afterDark: boolean): Pack[] {

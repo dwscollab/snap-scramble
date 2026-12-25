@@ -115,7 +115,7 @@ describe('screens', () => {
 		unmount(recap);
 	}, 20000);
 
-	it('After Dark shows adult tiers and placeholder packs', async () => {
+	it('After Dark shows adult tiers and their own packs', async () => {
 		const { ui } = await import('$lib/ui/theme.svelte');
 		ui.afterDark = true;
 		const Setup = (await import('../routes/host/new/+page.svelte')).default;
@@ -126,9 +126,10 @@ describe('screens', () => {
 		await settle();
 		button(document.body, '18+').click();
 		await settle(100);
-		expect(document.body.textContent).toContain('After Dark party pack');
+		expect(document.body.textContent).toContain('After Dark');
+		expect(document.body.textContent).toContain('Racy, suggestive dares');
 		expect(document.body.textContent).toContain('Midnight Marlo');
-		expect(document.body.textContent).toContain('placeholder');
+		expect(document.body.textContent).not.toContain('placeholder prompt');
 		const nick = document.querySelector('input[autocomplete="nickname"]') as HTMLInputElement;
 		nick.value = 'Host';
 		nick.dispatchEvent(new Event('input', { bubbles: true }));

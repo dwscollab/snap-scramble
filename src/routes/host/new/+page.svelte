@@ -70,15 +70,20 @@
 	function pickOccasion(o: Occasion) {
 		occasion = o;
 		packs = defaultPacks(o).filter((id) => packsFor(rating, o, ui.afterDark).some((p) => p.id === id));
+		const adultPack = rating === '21plus' ? 'bar' : rating === '18plus' ? 'afterdark' : null;
+		if (adultPack && packsFor(rating, o, ui.afterDark).some((p) => p.id === adultPack)) packs = [adultPack];
 		if (o === 'night_out') promptCount = 8;
 	}
 	function pickRating(r: Rating) {
 		rating = r;
 		adultOk = false;
 		const allowed = packsFor(r, occasion, ui.afterDark).map((p) => p.id);
-		packs = packs.filter((p) => allowed.includes(p));
-		if (r === '21plus' && !packs.includes('bar') && allowed.includes('bar')) packs = [...packs, 'bar'];
-		if (r === '18plus' && allowed.includes('afterdark') && !packs.includes('afterdark')) packs = [...packs, 'afterdark'];
+		// Adult tiers start with just their own pack, so the list isn't watered down
+		// by family prompts. Hosts can still add other packs.
+		if (r === '21plus' && allowed.includes('bar')) packs = ['bar'];
+		else if (r === '18plus' && allowed.includes('afterdark')) packs = ['afterdark'];
+		else packs = packs.filter((p) => allowed.includes(p) && p !== 'bar' && p !== 'afterdark');
+		if (!packs.length) packs = (r === 'family' || r === 'teen' ? defaultPacks(occasion) : allowed).filter((id) => allowed.includes(id)).slice(0, 2);
 		if (!packs.length) packs = allowed.slice(0, 2);
 		if (!charactersFor(r).some((c) => c.id === characterId)) characterId = charactersFor(r)[0].id;
 	}

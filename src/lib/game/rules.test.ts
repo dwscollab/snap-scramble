@@ -218,3 +218,23 @@ describe('photo looks', () => {
 		expect(lum(plain, corner)).toBeLessThan(lum(plain, mid));
 	});
 });
+
+describe('adult packs', () => {
+	it('21+ and 18+ packs are full-size, real prompts that follow the drinking rule', async () => {
+		const { library } = await import('$lib/content/prompts');
+		const bar = library.filter((p) => p.pack === 'bar');
+		const dark = library.filter((p) => p.pack === 'afterdark');
+		expect(bar.length).toBeGreaterThanOrEqual(30);
+		expect(dark.length).toBeGreaterThanOrEqual(25);
+		for (const p of [...bar, ...dark]) {
+			expect(p.placeholder).toBeFalsy();
+			expect(p.text.split(/\s+/).length).toBeLessThan(15);
+			expect(p.text).not.toMatch(/chug|drink faster|another round|shots? for|most drinks/i);
+			// anyone outside the group only with permission
+			if (/stranger|bartender|someone else/i.test(p.text)) expect(p.text).toMatch(/with permission/);
+		}
+		expect(bar.every((p) => p.rating === '21plus')).toBe(true);
+		expect(dark.every((p) => p.rating === '18plus')).toBe(true);
+	});
+});
+
