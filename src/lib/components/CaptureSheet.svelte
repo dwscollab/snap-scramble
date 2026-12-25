@@ -188,6 +188,9 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#if stage === 'live'}
+	<Viewfinder {prompt} bind:preset={edits.preset} onshot={onShot} onunavailable={useCameraApp} oncancel={() => onclose(false)} />
+{:else}
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shoot-title">
 	<div class="inner on-card">
 		<div class="spread">
@@ -217,8 +220,6 @@
 				<p class="muted small">Prints are square. The camera shows exactly the square that's kept, and you can line up photos from your library before posting.</p>
 				<p class="muted small">Your location is saved with the photo for the map. If your phone won't share it, the photo still posts with "location unknown".</p>
 			</div>
-		{:else if stage === 'live'}
-			<Viewfinder caption={prompt.text} bind:preset={edits.preset} onshot={onShot} onunavailable={useCameraApp} />
 		{:else}
 			<div class="editor">
 				<!-- A 2-D drag area with its own arrow-key handling: role="application" is the right fit, and the sliders below do the same job. -->
@@ -256,6 +257,7 @@
 		{#if error}<p class="notice" role="alert">{error}</p>{/if}
 	</div>
 </div>
+{/if}
 
 <style>
 	.sheet {
