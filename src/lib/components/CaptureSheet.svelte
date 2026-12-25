@@ -6,7 +6,7 @@
 	import type { GameSession } from '$lib/game/session.svelte';
 	import { canvasToBlob, decodeImage, dims, noEdits, presetInfo, processPhoto, renderSquare, type Decoded, type Edits } from '$lib/photo/process';
 	import Viewfinder from './Viewfinder.svelte';
-	import PresetPicker from './PresetPicker.svelte';
+	import LookStrip from './LookStrip.svelte';
 	import { pickLocation, startFix } from '$lib/photo/location';
 	import { enqueue, looksOffline } from '$lib/photo/queue';
 	import { isMock } from '$lib/services/env';
@@ -135,11 +135,44 @@
 		}
 	}
 
-	// Redraw the preview when the edits change (pixel work is fast at 480 px).
+	// --- review screen: the square fills the room between the top bar and the controls ---
+	let stageEl = $state<HTMLDivElement>();
+	let side = $state(320);
 	$effect(() => {
-		if (stage !== 'edit' || !img || !preview) return;
+		if (!stageEl) return;
+		const el = stageEl;
+		const fit = () => (side = Math.max(160, Math.floor(Math.min(el.clientWidth, el.clientHeight))));
+		fit();
+		const ro = new ResizeObserver(fit);
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+	$effect(() => {
+		if (stage !== 'edit' && stage !== 'posting') return;
+		const html = document.documentElement;
+		const before = html.style.overflow;
+		html.style.overflow = 'hidden';
+		return () => (html.style.overflow = before);
+	});
+	type Adjust = 'brightness' | 'contrast' | 'zoom';
+	const adjusters: { id: Adjust; label: string }[] = [
+		{ id: 'brightness', label: 'Light' },
+		{ id: 'contrast', label: 'Contrast' },
+		{ id: 'zoom', label: 'Zoom' }
+	];
+	let adjust = $state<Adjust>('brightness');
+	// swatches show this photo, framed as it is now, in each look (repaints as img or framing change)
+	const swatchPhoto = (ctx: CanvasRenderingContext2D, n: number) => {
+		if (!img) return false;
+		ctx.drawImage(renderSquare(img, { ...noEdits('none'), offsetX: edits.offsetX, offsetY: edits.offsetY, zoom: edits.zoom }, n, false), 0, 0);
+		return true;
+	};
+	// Redraw the preview when the edits change, at close to screen sharpness.
+	const previewSize = $derived(Math.min(720, Math.round(side * (typeof devicePixelRatio === 'number' ? Math.min(devicePixelRatio, 2) : 2))));
+	$effect(() => {
+		if ((stage !== 'edit' && stage !== 'posting') || !img || !preview) return;
 		const e = { ...edits };
-		const c = renderSquare(img, e, 480);
+		const c = renderSquare(img, e, previewSize);
 		preview.width = c.width;
 		preview.height = c.height;
 		preview.getContext('2d')!.drawImage(c, 0, 0);
@@ -190,70 +223,89 @@
 
 {#if stage === 'live'}
 	<Viewfinder {prompt} bind:preset={edits.preset} onshot={onShot} onunavailable={useCameraApp} oncancel={() => onclose(false)} />
+{:else if stage === 'edit' || stage === 'posting'}
+	<div class="review" role="dialog" aria-modal="true" aria-labelledby="review-prompt">
+		<header class="top">
+			<button class="icon" onclick={() => onclose(false)} disabled={stage === 'posting'} aria-label="Cancel and close">
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg>
+			</button>
+			<p class="rprompt" id="review-prompt" tabindex="-1" bind:this={titleEl}>{prompt.text}</p>
+			<span class="pts">{prompt.points} pts</span>
+		</header>
+
+		<div class="stage" bind:this={stageEl}>
+			<!-- A 2-D drag area with its own arrow-key handling: role="application" is the right fit, and Zoom below does the same job. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				class="crop"
+				style="width:{side}px; height:{side}px"
+				role="application"
+				aria-roledescription="photo framer"
+				tabindex="0"
+				aria-label="Square print preview with the {presetInfo(edits.preset).label} look"
+				aria-describedby="crop-help"
+				onpointerdown={onDown}
+				onpointermove={onMove}
+				onpointerup={onUp}
+				onpointercancel={onUp}
+				onkeydown={onCropKey}
+			>
+				<canvas bind:this={preview} class="preview"></canvas>
+			</div>
+		</div>
+		<p id="crop-help" class="hint">{canMove ? 'Drag to line it up, pinch to zoom. Arrow keys work too.' : 'Pinch to zoom. This square is what gets printed.'}</p>
+
+		<LookStrip bind:value={edits.preset} draw={swatchPhoto} />
+
+		<div class="adjust">
+			<div class="seg" role="radiogroup" aria-label="Adjust">
+				{#each adjusters as a (a.id)}
+					<button type="button" role="radio" aria-checked={adjust === a.id} onclick={() => (adjust = a.id)}>{a.label}</button>
+				{/each}
+			</div>
+			{#if adjust === 'brightness'}
+				<input type="range" min="-0.4" max="0.4" step="0.02" bind:value={edits.brightness} aria-label="Brightness" />
+			{:else if adjust === 'contrast'}
+				<input type="range" min="-0.4" max="0.4" step="0.02" bind:value={edits.contrast} aria-label="Contrast" />
+			{:else}
+				<input type="range" min="1" max="3" step="0.05" bind:value={edits.zoom} aria-label="Zoom" aria-valuetext="{edits.zoom.toFixed(1)} times" />
+			{/if}
+		</div>
+
+		{#if error}<p class="err" role="alert">{error}</p>{/if}
+		<div class="actions">
+			<button class="btn quiet dark" onclick={() => (fromCamera && !cameraNote ? openCamera() : (stage = 'pick'))} disabled={stage === 'posting'}>{fromCamera ? 'Retake' : 'Pick another'}</button>
+			<button class="btn post" onclick={post} disabled={stage === 'posting'}>{stage === 'posting' ? 'Posting…' : 'Post photo'}</button>
+		</div>
+	</div>
 {:else}
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shoot-title">
 	<div class="inner on-card">
 		<div class="spread">
 			<span class="badge accent">{prompt.difficulty} · {prompt.points} pts</span>
-			<button class="btn small quiet" onclick={() => onclose(false)} disabled={stage === 'posting'}>Cancel</button>
+			<button class="btn small quiet" onclick={() => onclose(false)}>Cancel</button>
 		</div>
 		<h2 class="prompt" id="shoot-title" tabindex="-1" bind:this={titleEl}>{prompt.text}</h2>
 		{#if prompt.involvesPeople}<p class="notice">Ask people before you photograph them.</p>{/if}
 		{#if prompt.passengersOnly}<p class="notice">Passengers only. Drivers keep their eyes on the road.</p>{/if}
 		{#if placeNote}<p class="muted small">{placeNote}</p>{/if}
-
-		{#if stage === 'pick'}
-			<div class="stack">
-				{#if cameraNote}
-					<p class="notice" role="status">{cameraNote}</p>
-					<label class="btn block big" onpointerdown={() => armGps(true)}>
-						Open camera app
-						<input class="sr-only" type="file" accept="image/*" capture="environment" onchange={onFile} />
-					</label>
-				{:else}
-					<button class="btn block big" onclick={openCamera}>Take photo</button>
-				{/if}
-				<label class="btn block quiet" onpointerdown={() => armGps(false)}>
-					Choose from photos
-					<input class="sr-only" type="file" accept="image/*" onchange={onFile} />
+		<div class="stack">
+			{#if cameraNote}
+				<p class="notice" role="status">{cameraNote}</p>
+				<label class="btn block big" onpointerdown={() => armGps(true)}>
+					Open camera app
+					<input class="sr-only" type="file" accept="image/*" capture="environment" onchange={onFile} />
 				</label>
-				<p class="muted small">Prints are square. The camera shows exactly the square that's kept, and you can line up photos from your library before posting.</p>
-				<p class="muted small">Your location is saved with the photo for the map. If your phone won't share it, the photo still posts with "location unknown".</p>
-			</div>
-		{:else}
-			<div class="editor">
-				<!-- A 2-D drag area with its own arrow-key handling: role="application" is the right fit, and the sliders below do the same job. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-				<div
-					class="crop"
-					role="application"
-					aria-roledescription="photo framer"
-					tabindex="0"
-					aria-label="Square print preview with the {presetInfo(edits.preset).label} look"
-					aria-describedby="crop-help"
-					onpointerdown={onDown}
-					onpointermove={onMove}
-					onpointerup={onUp}
-					onpointercancel={onUp}
-					onkeydown={onCropKey}
-				>
-					<canvas bind:this={preview} class="preview"></canvas>
-				</div>
-				<p id="crop-help" class="muted small center">This square is exactly what gets printed. {canMove ? 'Drag the photo to line it up, pinch or use Zoom to get closer. Arrow keys work too.' : 'Pinch or use Zoom to get closer.'}</p>
-				<PresetPicker bind:value={edits.preset} label="Film look" compact />
-				<label class="slider">Brightness <input type="range" min="-0.4" max="0.4" step="0.02" bind:value={edits.brightness} /></label>
-				<label class="slider">Contrast <input type="range" min="-0.4" max="0.4" step="0.02" bind:value={edits.contrast} /></label>
-				<label class="slider">Zoom <input type="range" min="1" max="3" step="0.05" bind:value={edits.zoom} /></label>
-				{#if canMove}
-					<label class="slider">Left / right <input type="range" min="-1" max="1" step="0.05" bind:value={edits.offsetX} /></label>
-					<label class="slider">Up / down <input type="range" min="-1" max="1" step="0.05" bind:value={edits.offsetY} /></label>
-				{/if}
-				<div class="row">
-					<button class="btn" onclick={post} disabled={stage === 'posting'}>{stage === 'posting' ? 'Posting…' : 'Post photo'}</button>
-					<button class="btn quiet" onclick={() => (fromCamera && !cameraNote ? openCamera() : (stage = 'pick'))} disabled={stage === 'posting'}>{fromCamera ? 'Retake' : 'Pick another'}</button>
-				</div>
-			</div>
-		{/if}
+			{:else}
+				<button class="btn block big" onclick={openCamera}>Take photo</button>
+			{/if}
+			<label class="btn block quiet" onpointerdown={() => armGps(false)}>
+				Choose from photos
+				<input class="sr-only" type="file" accept="image/*" onchange={onFile} />
+			</label>
+			<p class="muted small">Prints are square. The camera shows exactly the square that's kept, and you can line up photos from your library before posting.</p>
+			<p class="muted small">Your location is saved with the photo for the map. If your phone won't share it, the photo still posts with "location unknown".</p>
+		</div>
 		{#if error}<p class="notice" role="alert">{error}</p>{/if}
 	</div>
 </div>
@@ -293,19 +345,77 @@
 		min-height: 64px;
 		font-size: 1.25rem;
 	}
-	.editor {
+	.review {
+		position: fixed;
+		inset: 0;
+		z-index: 60;
+		height: 100vh;
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		background: #0b0b0c;
+		color: #fff;
+		padding: calc(8px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+		overscroll-behavior: contain;
+	}
+	.top {
 		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
 		gap: 10px;
 	}
+	.rprompt {
+		margin: 0;
+		font-weight: 700;
+		font-size: 1rem;
+		line-height: 1.25;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.review .rprompt:focus,
+	.review .rprompt:focus-visible {
+		outline: none;
+	}
+	.pts {
+		font-weight: 700;
+		font-size: 0.8125rem;
+		background: var(--accent);
+		color: var(--accent-ink);
+		padding: 4px 10px;
+		border-radius: 999px;
+		white-space: nowrap;
+	}
+	.icon {
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		border: 0;
+		background: #2a2a2e;
+		color: #fff;
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+	}
+	.icon:disabled {
+		opacity: 0.5;
+	}
+	.stage {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: grid;
+		place-items: center;
+	}
 	.crop {
-		width: 100%;
-		max-width: 420px;
-		justify-self: center;
-		background: var(--paper);
-		padding: 12px 12px 40px;
-		box-shadow: var(--shadow);
+		position: relative;
 		touch-action: none;
 		cursor: grab;
+		border-radius: 6px;
+		overflow: hidden;
+		background: #222;
 	}
 	.crop:active {
 		cursor: grabbing;
@@ -313,25 +423,75 @@
 	.preview {
 		display: block;
 		width: 100%;
-		aspect-ratio: 1;
-		background: #222;
+		height: 100%;
 	}
-	.center {
-		text-align: center;
+	.hint {
+		flex: none;
 		margin: 0;
+		text-align: center;
+		font-size: 0.8125rem;
+		color: #c9c9cf;
 	}
-	.slider {
+	.adjust {
+		flex: none;
 		display: grid;
-		grid-template-columns: minmax(6.5em, auto) minmax(0, 1fr);
-		gap: 8px;
+		grid-template-columns: auto minmax(0, 1fr);
 		align-items: center;
-		font-size: 0.9375rem;
-		font-weight: 600;
+		gap: 10px;
 	}
-	input[type='range'] {
+	.seg {
+		display: flex;
+		background: #1e1e22;
+		border-radius: 999px;
+		padding: 2px;
+	}
+	.seg button {
+		min-height: 44px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: #fff;
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.seg button[aria-checked='true'] {
+		background: #fff;
+		color: #111;
+	}
+	.adjust input[type='range'] {
 		width: 100%;
-		accent-color: var(--accent);
 		min-height: 44px;
 		margin: 0;
+		accent-color: var(--accent);
+	}
+	.err {
+		flex: none;
+		margin: 0;
+		padding: 8px 12px;
+		border-radius: 10px;
+		background: #3a1d1d;
+		color: #ffd9d9;
+		font-size: 0.875rem;
+	}
+	.actions {
+		flex: none;
+		display: grid;
+		grid-template-columns: 1fr 1.6fr;
+		gap: 10px;
+	}
+	.actions .btn {
+		min-height: 56px;
+		font-size: 1.0625rem;
+	}
+	.btn.dark {
+		background: #2a2a2e;
+		color: #fff;
+	}
+	.review :focus-visible {
+		outline: 3px solid #fff;
+		outline-offset: 2px;
 	}
 </style>

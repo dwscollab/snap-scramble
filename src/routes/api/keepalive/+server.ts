@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { enabled, serverEnv } from '$lib/server/env';
-import { deleteGamePhotos } from '$lib/server/r2';
+import { deleteGamePhotos } from '$lib/server/storage';
 import { supabaseAdmin } from '$lib/server/supabase';
 import type { RequestHandler } from './$types';
 
@@ -15,7 +15,7 @@ export const GET: RequestHandler = async ({ request }) => {
 	let deleted = 0;
 	const { data: old } = await db.from('games').select('id').lt('delete_after', new Date().toISOString()).limit(20);
 	for (const g of old ?? []) {
-		if (enabled.r2) await deleteGamePhotos(g.id);
+		await deleteGamePhotos(g.id).catch(() => 0);
 		await db.from('games').delete().eq('id', g.id); // cascades to players, photos, votes and the key
 		deleted++;
 	}

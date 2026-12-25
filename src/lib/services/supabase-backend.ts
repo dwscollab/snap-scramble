@@ -14,12 +14,14 @@ import { publicEnv } from './env';
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } });
 	if (!res.ok) {
-		let msg = `${res.status}`;
+		let msg = '';
 		try {
-			msg = ((await res.json()) as { message?: string }).message ?? msg;
+			msg = ((await res.json()) as { message?: string }).message ?? '';
 		} catch {
 			/* not json */
 		}
+		// SvelteKit hides unexpected server errors as "Internal Error"; say something useful instead
+		if (!msg || msg === 'Internal Error') msg = `Something went wrong on our end (error ${res.status}). Try again in a minute.`
 		throw new Error(msg);
 	}
 	return (await res.json()) as T;
@@ -131,15 +133,16 @@ export function createSupabaseBackend(): Backend {
 			const originalKey = `${id}.orig`;
 			const k = await gameKey(gameId);
 			const [img, orig] = await Promise.all([encryptBlob(input.image, k), encryptBlob(input.original, k)]);
-			const { urls: put } = await api<{ urls: string[] }>(`/api/games/${gameId}/upload-url`, { method: 'POST', body: JSON.stringify({ keys: [key, originalKey] }) });
-			await Promise.all([
-				fetch(put[0], { method: 'PUT', body: img, headers: { 'content-type': 'application/octet-stream' } }).then((r) => {
-					if (!r.ok) throw new Error('Upload failed');
-				}),
-				fetch(put[1], { method: 'PUT', body: orig, headers: { 'content-type': 'application/octet-stream' } }).then((r) => {
-					if (!r.ok) throw new Error('Upload failed');
-				})
-			]);
+			const { urls, targets } = await api<{ urls: string[]; targets?: { url: string; headers: Record<string, string> }[] }>(`/api/games/${gameId}/upload-url`, {
+				method: 'POST',
+				body: JSON.stringify({ keys: [key, originalKey] })
+			});
+			const put = targets ?? urls.map((url) => ({ url, headers: {} }));
+			const send = (t: { url: string; headers: Record<string, string> }, body: Blob) =>
+				fetch(t.url, { method: 'PUT', body, headers: { 'content-type': 'application/octet-stream', ...t.headers } }).then((r) => {
+					if (!r.ok) throw new Error("The photo didn't upload. Check your signal and try again.");
+				});
+			await Promise.all([send(put[0], img), send(put[1], orig)]);
 			const { photo } = await api<{ photo: Photo }>(`/api/games/${gameId}/photos`, {
 				method: 'POST',
 				body: JSON.stringify({ promptId: input.promptId, key, originalKey, preset: input.preset, location: input.location, judgeImage: input.judgeImage })

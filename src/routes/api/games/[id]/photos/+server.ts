@@ -5,11 +5,11 @@ import type { PhotoLocation, PresetId } from '$lib/game/types';
 import { judgePhoto } from '$lib/server/ai';
 import { getSnapshot, requireMember, settle } from '$lib/server/games';
 import { reverseGeocode } from '$lib/server/maps';
-import { safeKey } from '$lib/server/r2';
+import { safeKey } from '$lib/server/storage';
 import { supabaseAdmin } from '$lib/server/supabase';
 import type { RequestHandler } from './$types';
 
-// Record a photo that the phone already uploaded (encrypted) to R2, then judge it.
+// Record a photo that the phone already uploaded (encrypted) to photo storage, then judge it.
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { snapshot: s, player } = await requireMember(locals, params.id);
 	if (!player) error(403, 'Only players submit photos');

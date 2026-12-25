@@ -7,7 +7,8 @@
 	// If the browser won't open the camera, the sheet falls back to the camera app.
 	import { onDestroy } from 'svelte';
 	import type { GamePrompt, PresetId } from '$lib/game/types';
-	import { applyLook, presetInfo, presets } from '$lib/photo/process';
+	import { applyLook, presetInfo } from '$lib/photo/process';
+	import LookStrip from './LookStrip.svelte';
 
 	let {
 		prompt,
@@ -151,61 +152,6 @@
 		return () => cancelAnimationFrame(raf);
 	});
 
-	// --- look strip: each swatch is a tiny live preview of the camera in that look ---
-	const swatches = new Map<PresetId, HTMLCanvasElement>();
-	const SW = 40;
-	function paintFallback(c: HTMLCanvasElement, id: PresetId) {
-		let ctx: CanvasRenderingContext2D | null = null;
-		try {
-			ctx = c.getContext('2d');
-		} catch {
-			return; // test DOMs without canvas
-		}
-		if (!ctx) return;
-		const g = ctx.createLinearGradient(0, 0, 0, SW);
-		g.addColorStop(0, '#5aa9e0');
-		g.addColorStop(0.5, '#e0a47a');
-		g.addColorStop(1, '#3f8f4f');
-		ctx.fillStyle = g;
-		ctx.fillRect(0, 0, SW, SW);
-		const img = ctx.getImageData(0, 0, SW, SW);
-		applyLook(img.data, presetInfo(id).look, SW, SW);
-		ctx.putImageData(img, 0, 0);
-	}
-	function registerSwatch(id: PresetId) {
-		return (c: HTMLCanvasElement) => {
-			swatches.set(id, c);
-			paintFallback(c, id);
-			return () => swatches.delete(id);
-		};
-	}
-	$effect(() => {
-		if (!ready || !video) return;
-		const src = document.createElement('canvas');
-		src.width = src.height = SW;
-		const sctx = src.getContext('2d', { willReadFrequently: true });
-		if (!sctx) return;
-		const paint = () => {
-			if (!video?.videoWidth) return;
-			drawSquare(sctx, SW, 1);
-			const base = sctx.getImageData(0, 0, SW, SW);
-			for (const [id, c] of swatches) {
-				const img = new ImageData(new Uint8ClampedArray(base.data), SW, SW);
-				applyLook(img.data, presetInfo(id).look, SW, SW);
-				c.getContext('2d')?.putImageData(img, 0, 0);
-			}
-		};
-		paint();
-		const timer = setInterval(paint, 1200);
-		return () => clearInterval(timer);
-	});
-	// keep the chosen look in view in the sideways strip
-	let strip = $state<HTMLDivElement>();
-	$effect(() => {
-		void preset;
-		strip?.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
-	});
-
 	// --- zoom: 1x, 2x, 3x chips, or pinch the window ---
 	const zooms = [1, 2, 3];
 	const pts = new Map<number, { x: number; y: number }>();
@@ -231,6 +177,12 @@
 	}
 	const zoomText = $derived(`${zoom.toFixed(1).replace(/\.0$/, '')}×`);
 	const onChip = (z: number) => Math.abs(zoom - z) < 0.05;
+
+	const swatchFrame = (ctx: CanvasRenderingContext2D, n: number) => {
+		if (!ready || !video?.videoWidth) return false;
+		drawSquare(ctx, n, 1);
+		return true;
+	};
 
 	/** Grab the centered square (after zoom) from the current frame, matching what the window shows. */
 	function shoot() {
@@ -289,15 +241,7 @@
 	</div>
 	<p class="sr-only" role="status">{status}</p>
 
-	<div class="looks" role="radiogroup" aria-label="Film look" bind:this={strip}>
-		{#each presets as p (p.id)}
-			<button type="button" role="radio" aria-checked={preset === p.id} aria-describedby="vf-look-{p.id}" onclick={() => (preset = p.id)}>
-				<canvas class="sw" width={SW} height={SW} aria-hidden="true" {@attach registerSwatch(p.id)}></canvas>
-				<span>{p.label}</span>
-				<span class="sr-only" id="vf-look-{p.id}">{p.description}</span>
-			</button>
-		{/each}
-	</div>
+	<LookStrip bind:value={preset} draw={swatchFrame} refreshMs={1200} version={ready ? 1 : 0} />
 
 	<div class="controls">
 		<span></span>
@@ -466,47 +410,6 @@
 	}
 	.opening {
 		top: 46%;
-	}
-	.looks {
-		flex: none;
-		display: flex;
-		gap: 6px;
-		overflow-x: auto;
-		scroll-snap-type: x proximity;
-		padding: 2px;
-		scrollbar-width: none;
-	}
-	.looks::-webkit-scrollbar {
-		display: none;
-	}
-	.looks button {
-		flex: 0 0 auto;
-		scroll-snap-align: center;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 48px;
-		padding: 4px 14px 4px 4px;
-		border-radius: 999px;
-		border: 2px solid transparent;
-		background: #1e1e22;
-		color: #fff;
-		font: inherit;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-	.looks button[aria-checked='true'] {
-		border-color: var(--accent);
-		background: #2e2e33;
-	}
-	.sw {
-		width: 38px;
-		height: 38px;
-		border-radius: 50%;
-		display: block;
-		flex: none;
 	}
 	.controls {
 		flex: none;

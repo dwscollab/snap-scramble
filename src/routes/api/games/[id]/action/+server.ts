@@ -6,8 +6,7 @@ import type { PresetId } from '$lib/game/types';
 import { requireMember, settle } from '$lib/server/games';
 import { hostLine } from '$lib/server/ai';
 import { supabaseAdmin } from '$lib/server/supabase';
-import { deletePhotoFiles } from '$lib/server/r2';
-import { enabled } from '$lib/server/env';
+import { deletePhotoFiles } from '$lib/server/storage';
 import type { RequestHandler } from './$types';
 
 type Body =
@@ -94,7 +93,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			const photo = s.photos.find((p) => p.id === body.photoId);
 			if (!photo) error(404, 'Photo not found');
 			await db.from('photos').delete().eq('id', photo.id).eq('game_id', s.game.id); // votes and favorites cascade
-			if (enabled.r2) await deletePhotoFiles(s.game.id, [photo.key, photo.originalKey]).catch(() => {});
+			await deletePhotoFiles(s.game.id, [photo.key, photo.originalKey]).catch(() => {});
 			break;
 		}
 		case 'unlock': {

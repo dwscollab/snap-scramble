@@ -95,7 +95,9 @@ Do these once. Keys go only in Vercel's settings (and a local `.env` that is nev
 6. Project Settings > API Keys: copy the URL and the **publishable** key (`sb_publishable_...`, or the legacy anon key) into `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY`, and the **secret** key (`sb_secret_...`, or the legacy service role key) into `SUPABASE_SERVICE_ROLE_KEY` (server only). Both kinds of key work with the Supabase libraries this app uses; the secret key is only ever used on the server.
 7. Before the road trip: test that a quiet week doesn't pause the project (the daily cron should keep it awake), and know where **Resume project** is in the dashboard in case it does.
 
-### 3. Cloudflare R2 (photos)
+### 3. Cloudflare R2 (photos, optional at first)
+
+Until the four R2 settings are filled in, photos go to a private Supabase Storage bucket named `snap-photos` in the same project. The app creates it on the first upload; you don't need to do anything. Photos are encrypted on the phone with the game's key either way, and links expire in minutes. Supabase's free plan holds 1 GB, roughly 3,000 photos at about 300 KB each (each post stores the print and the original). Switch to R2 (10 GB free, no download fees) before you share the game widely. New games then use R2; photos already in Supabase stay there and won't show once R2 is on, so switch between games.
 
 1. R2 > Create bucket, for example `snap-scramble-photos`. Keep it private (no public access, no custom domain).
 2. Bucket > Settings > CORS policy, so phones can upload and download directly:
@@ -103,7 +105,7 @@ Do these once. Keys go only in Vercel's settings (and a local `.env` that is nev
 ```json
 [
 	{
-		"AllowedOrigins": ["https://your-app.vercel.app"],
+		"AllowedOrigins": ["https://snap-scramble.vercel.app"],
 		"AllowedMethods": ["GET", "PUT"],
 		"AllowedHeaders": ["content-type"],
 		"MaxAgeSeconds": 3600
@@ -111,7 +113,7 @@ Do these once. Keys go only in Vercel's settings (and a local `.env` that is nev
 ]
 ```
 
-3. R2 > Manage API tokens > Create token with Object Read & Write on that bucket only. Copy the account ID, access key ID and secret into `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, plus `R2_BUCKET`.
+3. R2 > Manage API tokens > Create token with Object Read & Write on that bucket only. Copy the account ID, access key ID and secret into `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, plus `R2_BUCKET`, in Vercel > Settings > Environment Variables, then redeploy.
 
 ### 4. Google Maps Platform
 
@@ -154,4 +156,4 @@ Rules shared by the local backend and the server live in `src/lib/game`, so both
 - Secrets are only read in `src/lib/server` and `hooks.server.ts`; nothing secret is bundled for phones.
 - Every write goes through a server route that checks the caller with Supabase Auth (`getUser()`), then applies the rules. Phones can only read games they belong to (row-level security).
 - `#AFTERDARK` is a prototype convenience: anyone who reads the page code can find it. Before strangers use the app, replace it with per-host unlock codes checked on the server, as the plan describes.
-- The Supabase path (auth, realtime, R2 upload) is written to the services' documented APIs but has only been exercised through local mode and type checks; test it on a Vercel preview before the trip.
+- The Supabase path (auth, realtime, photo upload) is written to the services' documented APIs but has only been exercised through local mode and type checks; test it on a Vercel preview before the trip.
