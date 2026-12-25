@@ -8,7 +8,7 @@
 
 	$effect(() => {
 		document.documentElement.dataset.theme = ui.theme;
-		if (ui.afterDark) document.documentElement.dataset.afterdark = 'on';
+		if (ui.afterDark || ui.gameAfterDark) document.documentElement.dataset.afterdark = 'on';
 		else delete document.documentElement.dataset.afterdark;
 	});
 

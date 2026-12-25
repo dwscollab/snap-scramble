@@ -56,8 +56,12 @@ export function createSupabaseBackend(): Backend {
 			if (!data.user || data.user.is_anonymous) return null;
 			return { userId: data.user.id, email: data.user.email ?? null };
 		},
-		async signInWithEmail(email) {
-			const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+		async signInWithEmail(email, returnTo) {
+			// Supabase's default email has a link only; it lands on /auth/callback, which signs
+			// in and returns here. A custom template can also show the 6-digit code.
+			const back = returnTo ?? location.pathname + location.search;
+			const emailRedirectTo = `${location.origin}/auth/callback?next=${encodeURIComponent(back)}`;
+			const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo } });
 			if (error) throw new Error(error.message);
 		},
 		async verifyEmailCode(email, code) {

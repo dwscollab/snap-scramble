@@ -26,7 +26,8 @@ export interface Backend {
 	kind: 'mock' | 'supabase';
 	/** Host sign-in. Mock: always signed in on this device. */
 	hostSession(): Promise<{ userId: string; email: string | null } | null>;
-	signInWithEmail(email: string): Promise<void>;
+	/** Sends the sign-in email. Its link signs in and comes back to `returnTo` (this page by default). */
+	signInWithEmail(email: string, returnTo?: string): Promise<void>;
 	verifyEmailCode(email: string, code: string): Promise<void>;
 	signOut(): Promise<void>;
 	createGame(settings: GameSettings, prompts: GamePrompt[], host: { nickname: string; preset: PresetId }): Promise<{ gameId: string; code: string; playerId: string }>;

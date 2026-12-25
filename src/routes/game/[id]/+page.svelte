@@ -41,6 +41,11 @@
 	$effect(() => {
 		if (game) ui.setOccasion(game.occasion);
 	});
+	// An adult game keeps its dark theme on every phone in it, whatever this phone's unlock says.
+	$effect(() => {
+		ui.gameAfterDark = !!game?.afterDark;
+		return () => (ui.gameAfterDark = false);
+	});
 
 	$effect(() => {
 		if (game?.status === 'ended') goto(resolve('/game/[id]/recap', { id: session.gameId }), { replaceState: true });

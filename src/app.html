@@ -18,15 +18,19 @@
 		<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet" />
 		<script>
 			// Prototype-only adult unlock: #AFTERDARK on any page turns on the
-			// dark theme and the extra categories. Anyone can read this, so the
-			// real version checks a host's code on the server (see README).
+			// dark theme and the extra categories, and this phone remembers it
+			// (so it survives the email sign-in) until "Turn off" on the home
+			// page. Anyone can read this, so the real version checks a host's
+			// code on the server (see README).
 			(function () {
 				var on = false;
-				try { on = sessionStorage.getItem('snap:afterdark') === '1'; } catch (e) {}
+				try { on = localStorage.getItem('snap:afterdark') === '1' || sessionStorage.getItem('snap:afterdark') === '1'; } catch (e) {}
 				if ((location.hash || '').toUpperCase() === '#AFTERDARK') {
 					on = true;
-					try { sessionStorage.setItem('snap:afterdark', '1'); } catch (e) {}
 					try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+				}
+				if (on) {
+					try { localStorage.setItem('snap:afterdark', '1'); } catch (e) {}
 				}
 				window.__snapAfterDark = on;
 				if (on) document.documentElement.dataset.afterdark = 'on';

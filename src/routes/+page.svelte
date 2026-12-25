@@ -57,7 +57,7 @@
 
 	{#if ui.afterDark}
 		<div class="notice" role="status">
-			<strong>After Dark is on.</strong> Adult categories show up in setup. This prototype unlock is only a link, so anyone with it can turn it on.
+			<strong>After Dark is on for this phone.</strong> Adult categories show up in setup until you turn it off. This prototype unlock is only a link, so anyone with it can turn it on.
 			<button class="btn small quiet" onclick={() => ui.leaveAfterDark()}>Turn off</button>
 		</div>
 	{/if}

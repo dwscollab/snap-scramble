@@ -204,7 +204,7 @@
 	<h1>Set up a hunt</h1>
 
 	{#if services.backend === 'supabase' && signedIn === false}
-		<EmailSignIn why="Hosts sign in with an email code. Players join as guests." onsignedin={() => (signedIn = true)} />
+		<EmailSignIn why="Hosts sign in with their email. Players join as guests." onsignedin={() => (signedIn = true)} />
 	{:else if signedIn !== null}
 		<section class="panel stack">
 			<label class="field"><span>Your nickname</span><input type="text" maxlength="20" autocomplete="nickname" placeholder="Captain" bind:value={nickname} /></label>

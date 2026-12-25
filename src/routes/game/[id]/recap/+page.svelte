@@ -23,6 +23,11 @@
 	$effect(() => {
 		if (game) ui.setOccasion(game.occasion);
 	});
+	// An adult game keeps its dark theme on every phone in it, whatever this phone's unlock says.
+	$effect(() => {
+		ui.gameAfterDark = !!game?.afterDark;
+		return () => (ui.gameAfterDark = false);
+	});
 
 	const passed = $derived(s ? s.photos.filter((p) => p.status === 'pass').sort((a, b) => a.createdAt - b.createdAt) : []);
 	const favCount = (id: string) => s?.favorites.filter((f) => f.photoId === id).length ?? 0;
