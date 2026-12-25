@@ -1,0 +1,10 @@
+node_modules
+.svelte-kit
+build
+build-demo
+.vercel
+.env
+.env.*
+!.env.example
+.DS_Store
+.demo-build

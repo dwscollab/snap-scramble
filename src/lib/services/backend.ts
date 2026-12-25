@@ -1,0 +1,91 @@
+// The game backend contract. `mock` keeps everything on this device (with
+// simulated players for the demo); `supabase` is the real multi-phone backend.
+import type { GamePrompt, GameSettings, GameSnapshot, Photo, PhotoLocation, PresetId } from '$lib/game/types';
+import { services } from './env';
+
+export interface SubmitPhotoInput {
+	playerId: string;
+	promptId: string;
+	image: Blob;
+	original: Blob;
+	judgeImage: string;
+	preset: PresetId;
+	location: PhotoLocation | null;
+}
+
+export interface GameSummary {
+	gameId: string;
+	title: string;
+	occasion: GameSettings['occasion'];
+	rating: GameSettings['rating'];
+	status: GameSnapshot['game']['status'];
+	hostNickname: string;
+}
+
+export interface Backend {
+	kind: 'mock' | 'supabase';
+	/** Host sign-in. Mock: always signed in on this device. */
+	hostSession(): Promise<{ userId: string; email: string | null } | null>;
+	signInWithEmail(email: string): Promise<void>;
+	verifyEmailCode(email: string, code: string): Promise<void>;
+	signOut(): Promise<void>;
+	createGame(settings: GameSettings, prompts: GamePrompt[], host: { nickname: string; preset: PresetId }): Promise<{ gameId: string; code: string; playerId: string }>;
+	findByCode(code: string): Promise<GameSummary | null>;
+	joinGame(gameId: string, input: { nickname: string; preset: PresetId; consent: boolean }): Promise<{ playerId: string }>;
+	load(gameId: string): Promise<GameSnapshot | null>;
+	subscribe(gameId: string, cb: (s: GameSnapshot) => void): () => void;
+	start(gameId: string): Promise<void>;
+	/** Move to the favorites vote. */
+	end(gameId: string): Promise<void>;
+	/** Close favorites and show the recap. */
+	finish(gameId: string): Promise<void>;
+	submitPhoto(gameId: string, input: SubmitPhotoInput): Promise<Photo>;
+	vote(gameId: string, photoId: string, playerId: string, approve: boolean): Promise<void>;
+	challenge(gameId: string, photoId: string, playerId: string): Promise<void>;
+	hostRule(gameId: string, photoId: string, ruling: 'pass' | 'fail'): Promise<void>;
+	toggleFavorite(gameId: string, playerId: string, photoId: string): Promise<void>;
+	setPreset(gameId: string, playerId: string, preset: PresetId): Promise<void>;
+	timeWarning(gameId: string, minutes: number): Promise<void>;
+	/**
+	 * Open a route prompt: `near` with where this phone is (the server checks it's
+	 * close enough), or `host` to open it by hand (GPS off, a detour).
+	 */
+	unlockPrompt(gameId: string, promptId: string, how: { near: { lat: number; lng: number } } | 'host'): Promise<void>;
+	photoUrl(gameId: string, key: string): Promise<string>;
+	/** Mock only: add simulated players so one phone can try the whole flow. */
+	addDemoPlayers?(gameId: string, count: number): Promise<void>;
+	/** Mock only: let simulated players take a turn (called on a timer by the host's phone). */
+	tickDemo?(gameId: string): Promise<void>;
+}
+
+let instance: Promise<Backend> | null = null;
+
+export function backend(): Promise<Backend> {
+	if (!instance) {
+		instance =
+			services.backend === 'supabase'
+				? import('./supabase-backend').then((m) => m.createSupabaseBackend())
+				: import('./mock-backend').then((m) => m.createMockBackend());
+	}
+	return instance;
+}
+
+/** Which player this device is in a game. */
+export const me = {
+	get(gameId: string): string | null {
+		try {
+			return localStorage.getItem(`snap:me:${gameId}`);
+		} catch {
+			return memoryMe.get(gameId) ?? null;
+		}
+	},
+	set(gameId: string, playerId: string) {
+		memoryMe.set(gameId, playerId);
+		try {
+			localStorage.setItem(`snap:me:${gameId}`, playerId);
+		} catch {
+			/* sandboxed or private mode */
+		}
+	}
+};
+const memoryMe = new Map<string, string>();

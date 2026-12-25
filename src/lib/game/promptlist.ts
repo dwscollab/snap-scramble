@@ -1,0 +1,125 @@
+// Library-first prompt list builder. AI (server) only fills gaps; this runs
+// everywhere so a game can always start, even offline or with AI down.
+import { library } from '$lib/content/prompts';
+import { ratingAllowed, tuning } from './config';
+import { isRoutePrompt, routePrompts, templatePrompt } from './route';
+import type { Difficulty, GamePrompt, GameSettings, Prompt, PromptType } from './types';
+
+function shuffle<T>(arr: T[], rand: () => number): T[] {
+	const a = [...arr];
+	for (let i = a.length - 1; i > 0; i--) {
+		const j = Math.floor(rand() * (i + 1));
+		[a[i], a[j]] = [a[j], a[i]];
+	}
+	return a;
+}
+
+export function eligiblePrompts(settings: Pick<GameSettings, 'rating' | 'packs' | 'destination'>, pool: Prompt[] = library): Prompt[] {
+	return pool.filter(
+		(p) =>
+			settings.packs.includes(p.pack) &&
+			ratingAllowed(p.rating, settings.rating) &&
+			(p.location !== 'destination' || !!settings.destination)
+	);
+}
+
+export function toGamePrompt(p: Prompt, settings: Pick<GameSettings, 'destination'>): GamePrompt {
+	const { location, ...rest } = p;
+	let place = null;
+	if (location === 'destination') place = settings.destination;
+	else if (location !== 'anywhere') place = location;
+	return { ...rest, place, points: tuning.points[p.difficulty] };
+}
+
+/** No more than two of the same type in a row. */
+function spreadTypes(list: Prompt[]): Prompt[] {
+	const out: Prompt[] = [];
+	const rest = [...list];
+	while (rest.length) {
+		const last2 = out.slice(-2).map((p) => p.type);
+		const blocked: PromptType | null = last2.length === 2 && last2[0] === last2[1] ? last2[0] : null;
+		const idx = rest.findIndex((p) => p.type !== blocked);
+		out.push(rest.splice(idx === -1 ? 0 : idx, 1)[0]);
+	}
+	return out;
+}
+
+/**
+ * Pick `count` prompts: about 50% easy, 35% medium, 15% hard; open with two easy
+ * ones so everyone scores in the first five minutes; spread prompt types.
+ */
+export function buildPromptList(settings: GameSettings, rand: () => number = Math.random, pool: Prompt[] = library, exclude: string[] = []): GamePrompt[] {
+	// Road trips with a planned route: some prompts are set at towns and landmarks
+	// along the drive (they open as you get close); the rest come from the library.
+	const along = routePrompts(settings);
+	if (along.length) {
+		const rest = buildPromptList({ ...settings, route: null, promptCount: settings.promptCount - along.length }, rand, pool, exclude);
+		return [...rest, ...along];
+	}
+	const eligible = shuffle(eligiblePrompts(settings, pool).filter((p) => !exclude.includes(p.id)), rand);
+	const want: Record<Difficulty, number> = {
+		hard: Math.round(settings.promptCount * tuning.difficultyMix.hard),
+		medium: Math.round(settings.promptCount * tuning.difficultyMix.medium),
+		easy: 0
+	};
+	want.easy = settings.promptCount - want.hard - want.medium;
+	const picked: Prompt[] = [];
+	for (const d of ['easy', 'medium', 'hard'] as Difficulty[]) {
+		picked.push(...eligible.filter((p) => p.difficulty === d).slice(0, want[d]));
+	}
+	// top up from whatever is left if a difficulty ran short
+	for (const p of eligible) {
+		if (picked.length >= settings.promptCount) break;
+		if (!picked.includes(p)) picked.push(p);
+	}
+	const easy = picked.filter((p) => p.difficulty === 'easy');
+	const opening = easy.slice(0, 2);
+	const body = spreadTypes(shuffle(picked.filter((p) => !opening.includes(p)), rand));
+	return [...opening, ...body].slice(0, settings.promptCount).map((p) => toGamePrompt(p, settings));
+}
+
+/** Swap one prompt for another eligible one of the same difficulty if possible. */
+export function swapPrompt(settings: GameSettings, current: GamePrompt[], id: string, rand: () => number = Math.random, pool: Prompt[] = library): GamePrompt[] {
+	const target = current.find((p) => p.id === id);
+	if (!target) return current;
+	if (isRoutePrompt(target) && settings.route) {
+		// same spot, different wording
+		const i = settings.route.spots.findIndex((sp) => sp.name === target.place?.name);
+		if (i === -1) return current;
+		const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 4;
+		const next = templatePrompt(settings.route.spots[i], i, settings.rating, variant);
+		if (next.text === target.text) return current;
+		return current.map((p) => (p.id === id ? next : p));
+	}
+	const used = new Set(current.map((p) => p.id));
+	const options = eligiblePrompts(settings, pool).filter((p) => !used.has(p.id));
+	const same = options.filter((p) => p.difficulty === target.difficulty);
+	const pickFrom = same.length ? same : options;
+	if (!pickFrom.length) return current;
+	const next = toGamePrompt(pickFrom[Math.floor(rand() * pickFrom.length)], settings);
+	return current.map((p) => (p.id === id ? next : p));
+}
+
+/** A host-written prompt. Rated at the game's own rating and kept private to the game. */
+export function customPrompt(text: string, settings: GameSettings, id: string): GamePrompt {
+	return {
+		id,
+		text: text.trim().slice(0, 100),
+		rating: settings.rating,
+		occasions: [settings.occasion],
+		type: 'creative',
+		difficulty: 'medium',
+		source: 'host',
+		pack: 'custom',
+		place: null,
+		points: tuning.points.medium
+	};
+}
+
+/** Very light personal-detail check for host-written prompts (phone numbers, emails, @handles). */
+export function personalDetailIssue(text: string): string | null {
+	if (/\b\S+@\S+\.\S+\b/.test(text)) return 'Prompts can\'t include email addresses.';
+	if (/(\+?\d[\s-]?){7,}/.test(text)) return 'Prompts can\'t include phone numbers.';
+	if (/(^|\s)@\w{2,}/.test(text)) return 'Prompts can\'t include social handles.';
+	return null;
+}

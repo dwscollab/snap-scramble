@@ -1,0 +1,159 @@
+// Real multi-phone backend: Supabase Auth (anonymous guests, email-code hosts),
+// SvelteKit routes for every write (rules checked on the server), Realtime on the
+// game's row for live updates, and photos encrypted on the phone then uploaded
+// straight to Cloudflare R2 with short-lived links.
+import { createBrowserClient } from '@supabase/ssr';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { GameSnapshot, Photo } from '$lib/game/types';
+import { decryptBlob, encryptBlob, sniffType } from '$lib/photo/crypto';
+import { makeId } from '$lib/game/rules';
+import type { Backend, GameSummary } from './backend';
+import { publicEnv } from './env';
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+	const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } });
+	if (!res.ok) {
+		let msg = `${res.status}`;
+		try {
+			msg = ((await res.json()) as { message?: string }).message ?? msg;
+		} catch {
+			/* not json */
+		}
+		throw new Error(msg);
+	}
+	return (await res.json()) as T;
+}
+
+export function createSupabaseBackend(): Backend {
+	const sb: SupabaseClient = createBrowserClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey);
+	const keys = new Map<string, Promise<string>>();
+	const urls = new Map<string, string>();
+
+	async function ensureGuest() {
+		const { data } = await sb.auth.getUser();
+		if (data.user) return data.user;
+		const { data: anon, error } = await sb.auth.signInAnonymously();
+		if (error) throw new Error('Could not start a guest session. Is anonymous sign-in on in Supabase?');
+		return anon.user!;
+	}
+
+	function gameKey(gameId: string) {
+		let k = keys.get(gameId);
+		if (!k) {
+			k = api<{ key: string }>(`/api/games/${gameId}/key`).then((r) => r.key);
+			k.catch(() => keys.delete(gameId));
+			keys.set(gameId, k);
+		}
+		return k;
+	}
+
+	const action = (gameId: string, body: object) => api<{ snapshot: GameSnapshot }>(`/api/games/${gameId}/action`, { method: 'POST', body: JSON.stringify(body) }).then(() => undefined);
+
+	return {
+		kind: 'supabase',
+		async hostSession() {
+			const { data } = await sb.auth.getUser();
+			if (!data.user || data.user.is_anonymous) return null;
+			return { userId: data.user.id, email: data.user.email ?? null };
+		},
+		async signInWithEmail(email) {
+			const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+			if (error) throw new Error(error.message);
+		},
+		async verifyEmailCode(email, code) {
+			const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
+			if (error) throw new Error(error.message);
+		},
+		async signOut() {
+			await sb.auth.signOut();
+		},
+		async createGame(settings, prompts, host) {
+			return api('/api/games', { method: 'POST', body: JSON.stringify({ settings, prompts, host }) });
+		},
+		async findByCode(code) {
+			await ensureGuest();
+			return api<GameSummary | null>(`/api/games/find?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+		},
+		async joinGame(gameId, input) {
+			await ensureGuest();
+			return api(`/api/games/${gameId}/join`, { method: 'POST', body: JSON.stringify(input) });
+		},
+		async load(gameId) {
+			try {
+				return (await api<{ snapshot: GameSnapshot }>(`/api/games/${gameId}`)).snapshot;
+			} catch {
+				return null;
+			}
+		},
+		subscribe(gameId, cb) {
+			let alive = true;
+			let timer: ReturnType<typeof setTimeout> | null = null;
+			const refresh = () => {
+				if (timer) clearTimeout(timer);
+				timer = setTimeout(async () => {
+					const s = await this.load(gameId);
+					if (alive && s) cb(s);
+				}, 150);
+			};
+			// One channel per game (free plan has a connection limit).
+			const ch = sb
+				.channel(`game:${gameId}`)
+				.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${gameId}` }, refresh)
+				.subscribe();
+			// Safety net if realtime drops (dead zones on the highway): poll gently.
+			const poll = setInterval(refresh, 20000);
+			const onVisible = () => document.visibilityState === 'visible' && refresh();
+			document.addEventListener('visibilitychange', onVisible);
+			return () => {
+				alive = false;
+				if (timer) clearTimeout(timer);
+				clearInterval(poll);
+				document.removeEventListener('visibilitychange', onVisible);
+				void sb.removeChannel(ch);
+			};
+		},
+		start: (id) => action(id, { action: 'start' }),
+		end: (id) => action(id, { action: 'end' }),
+		finish: (id) => action(id, { action: 'finish' }),
+		async submitPhoto(gameId, input) {
+			const id = makeId('').replace(/-/g, '').slice(0, 24);
+			const key = `${id}.img`;
+			const originalKey = `${id}.orig`;
+			const k = await gameKey(gameId);
+			const [img, orig] = await Promise.all([encryptBlob(input.image, k), encryptBlob(input.original, k)]);
+			const { urls: put } = await api<{ urls: string[] }>(`/api/games/${gameId}/upload-url`, { method: 'POST', body: JSON.stringify({ keys: [key, originalKey] }) });
+			await Promise.all([
+				fetch(put[0], { method: 'PUT', body: img, headers: { 'content-type': 'application/octet-stream' } }).then((r) => {
+					if (!r.ok) throw new Error('Upload failed');
+				}),
+				fetch(put[1], { method: 'PUT', body: orig, headers: { 'content-type': 'application/octet-stream' } }).then((r) => {
+					if (!r.ok) throw new Error('Upload failed');
+				})
+			]);
+			const { photo } = await api<{ photo: Photo }>(`/api/games/${gameId}/photos`, {
+				method: 'POST',
+				body: JSON.stringify({ promptId: input.promptId, key, originalKey, preset: input.preset, location: input.location, judgeImage: input.judgeImage })
+			});
+			return photo;
+		},
+		vote: (gameId, photoId, _playerId, approve) => action(gameId, { action: 'vote', photoId, approve }),
+		challenge: (gameId, photoId) => action(gameId, { action: 'challenge', photoId }),
+		hostRule: (gameId, photoId, ruling) => action(gameId, { action: 'rule', photoId, ruling }),
+		toggleFavorite: (gameId, _playerId, photoId) => action(gameId, { action: 'favorite', photoId }),
+		setPreset: (gameId, _playerId, preset) => action(gameId, { action: 'preset', preset }),
+		timeWarning: (gameId, minutes) => action(gameId, { action: 'time_warning', minutes }),
+		unlockPrompt: (gameId, promptId, how) => action(gameId, how === 'host' ? { action: 'unlock', promptId, host: true } : { action: 'unlock', promptId, lat: how.near.lat, lng: how.near.lng }),
+		async photoUrl(gameId, key) {
+			const cacheKey = `${gameId}/${key}`;
+			const hit = urls.get(cacheKey);
+			if (hit) return hit;
+			const [{ url }, k] = await Promise.all([api<{ url: string }>(`/api/games/${gameId}/photo-url?key=${encodeURIComponent(key)}`), gameKey(gameId)]);
+			const res = await fetch(url);
+			if (!res.ok) return '';
+			const dec = await decryptBlob(await res.blob(), k);
+			const objectUrl = URL.createObjectURL(new Blob([dec], { type: await sniffType(dec) }));
+			urls.set(cacheKey, objectUrl);
+			return objectUrl;
+		}
+	};
+}
