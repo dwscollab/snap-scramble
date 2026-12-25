@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { trackGame } from '$lib/analytics';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -32,6 +33,18 @@
 
 	const s = $derived(session.snapshot);
 	const game = $derived(session.game);
+	// Count a finished game once, from the host's phone only.
+	$effect(() => {
+		if (!game || !session.isHost || game.status !== 'ended') return;
+		const k = `snap:counted:${game.id}`;
+		try {
+			if (localStorage.getItem(k)) return;
+			localStorage.setItem(k, '1');
+		} catch {
+			return;
+		}
+		trackGame('game_finished', game);
+	});
 	const meId = $derived(session.playerId);
 	const left = $derived(game ? timeLeftMs(game, now) : null);
 	const myPhotos = $derived(s && meId ? s.photos.filter((p) => p.playerId === meId) : []);

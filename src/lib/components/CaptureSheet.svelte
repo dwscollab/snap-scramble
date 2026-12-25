@@ -7,6 +7,7 @@
 	import { canvasToBlob, decodeImage, dims, noEdits, presetInfo, processPhoto, renderSquare, type Decoded, type Edits } from '$lib/photo/process';
 	import Viewfinder from './Viewfinder.svelte';
 	import LookStrip from './LookStrip.svelte';
+	import { trackGame } from '$lib/analytics';
 	import { pickLocation, startFix } from '$lib/photo/location';
 	import { enqueue, looksOffline } from '$lib/photo/queue';
 	import { isMock } from '$lib/services/env';
@@ -209,6 +210,7 @@
 					await enqueue(session.gameId, input);
 				} else throw err;
 			}
+			trackGame('photo_posted', session.game);
 			onclose(true);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Posting failed. Try again.';

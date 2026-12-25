@@ -115,6 +115,10 @@ Until the four R2 settings are filled in, photos go to a private Supabase Storag
 
 3. R2 > Manage API tokens > Create token with Object Read & Write on that bucket only. Copy the account ID, access key ID and secret into `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, plus `R2_BUCKET`, in Vercel > Settings > Environment Variables, then redeploy.
 
+### Analytics (optional)
+
+The app sends cookieless page views to Vercel Web Analytics once it's turned on: Vercel > the project > Analytics > Enable, then redeploy. Game ids, join codes, query strings and #hash flags are removed from every address first. Four events (game created, player joined, photo posted, game finished) carry only the occasion and rating tier; Vercel shows custom events on its Pro plan only, while page views work on the free plan. Analytics is off in local mode and the demo.
+
 ### 4. Google Maps Platform
 
 1. In Google Cloud, create a project with billing, and enable Maps JavaScript API, Geocoding API, Places API (New) and Routes API.

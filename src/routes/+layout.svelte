@@ -3,6 +3,9 @@
 	import { onMount } from 'svelte';
 	import { ui } from '$lib/ui/theme.svelte';
 	import { demoBuild, isMock } from '$lib/services/env';
+	import { startAnalytics } from '$lib/analytics';
+
+	startAnalytics();
 
 	let { children } = $props();
 

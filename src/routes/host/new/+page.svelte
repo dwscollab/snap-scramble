@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Host setup: every option has a default, so a host can press Create right away.
 	import { goto } from '$app/navigation';
+	import { trackGame } from '$lib/analytics';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
@@ -215,6 +216,7 @@
 			const list = $state.snapshot(prompts) as GamePrompt[];
 			const res = await be.createGame($state.snapshot(settings) as GameSettings, settings.allNight ? assignWaves(list) : list, { nickname, preset });
 			me.set(res.gameId, res.playerId);
+			trackGame('game_created', settings);
 			goto(resolve('/game/[id]', { id: res.gameId }));
 		} catch (e) {
 			createError = e instanceof Error ? e.message : 'Could not create the game';

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { trackGame } from '$lib/analytics';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -47,6 +48,7 @@
 		try {
 			const { playerId } = await (await backend()).joinGame(summary.gameId, { nickname, preset, consent });
 			me.set(summary.gameId, playerId);
+			trackGame('player_joined');
 			goto(resolve('/game/[id]', { id: summary.gameId }));
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not join';
