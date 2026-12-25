@@ -23,20 +23,24 @@ const JUDGE_SYSTEM = `You judge photos in Snap Scramble, a friendly photo scaven
 Compare the photo with the prompt and answer pass, unsure or fail, with one short reason the players will read,
 describing what you see (for example "I see a dog in front of a red door").
 Be generous: a clever or funny interpretation of the prompt should pass. Use unsure when you can't tell.
-Never guess who people are, and never comment on anyone's looks, body or identity.`;
+Never guess who people are, and never comment on anyone's looks, body or identity.
+Set sensitive to true if the photo shows nudity (exposed genitals, buttocks or nipples). Underwear, swimwear and
+shirtless photos are not sensitive. When sensitive, describe the photo only as "a photo for the host to judge".`;
 
 const judgeSchema = {
 	type: 'object',
 	properties: {
 		verdict: { type: 'string', enum: ['pass', 'unsure', 'fail'] },
-		reason: { type: 'string' }
+		reason: { type: 'string' },
+		sensitive: { type: 'boolean' }
 	},
-	required: ['verdict', 'reason'],
+	required: ['verdict', 'reason', 'sensitive'],
 	additionalProperties: false
 } as const;
 
-export async function judgePhoto(promptText: string, imageBase64: string): Promise<{ verdict: Verdict; reason: string }> {
+export async function judgePhoto(promptText: string, imageBase64: string): Promise<{ verdict: Verdict; reason: string; sensitive?: boolean }> {
 	const fallback = { verdict: 'unsure' as Verdict, reason: 'The judge couldn\'t check this one, so it goes to a vote.' };
+	const forHost = { verdict: 'unsure' as Verdict, reason: 'This one is for the host to judge.', sensitive: true };
 	if (!enabled.claude || !imageBase64) return fallback;
 	try {
 		const res = await claude().messages.parse({
@@ -54,9 +58,11 @@ export async function judgePhoto(promptText: string, imageBase64: string): Promi
 				}
 			]
 		});
-		// A refusal (for example an adult-game photo) or a cut-off answer goes to a vote.
+		// The judge declining to look is treated like nudity: the host decides, the photo stays, blurred.
+		if (res.stop_reason === 'refusal') return forHost;
 		if (res.stop_reason !== 'end_turn' || !res.parsed_output) return fallback;
-		const { verdict, reason } = res.parsed_output;
+		const { verdict, reason, sensitive } = res.parsed_output;
+		if (sensitive) return forHost;
 		return { verdict, reason: reason.slice(0, 160) };
 	} catch {
 		return fallback;
@@ -118,6 +124,17 @@ export function failsRatingCheck(text: string, rating: Rating): boolean {
 
 // --- Prompt drafts -------------------------------------------------------------
 
+/** What the model hears about where the game happens. */
+function venueLine(settings: GameSettings): string {
+	const d = settings.destination;
+	if (!d) return 'No destination; every prompt must work anywhere.';
+	if (settings.occasion === 'night_out' || settings.occasion === 'party') {
+		const about = [d.kind, d.area].filter(Boolean).join(', ');
+		return `Tonight they are at ${d.name.replace(/\s*\(demo[^)]*\)/i, '')}${about ? ` (${about})` : ''}. Up to four prompts may be set there (at_destination true): use the place itself, its name, sign, walls, drinks menu, staff and regulars, the bathroom door, the street outside. Don't state facts about it you can't know.`;
+	}
+	return `They are headed to: ${d.name}. Up to two prompts may be set there (at_destination true).`;
+}
+
 const promptSchema = {
 	type: 'object',
 	properties: {
@@ -169,19 +186,18 @@ road trips: nothing for the driver, mark car prompts passengers_only; prompts se
 shootable from a passenger seat while driving past (passengers_only true), unless they clearly say "at a stop";
 never claim facts about a real place you aren't sure of; never reward drinking more or faster.
 Rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.
-For games rated 21plus, be bold and cheeky, like the best night out: innuendo, double meanings, flirty dares
-between players in the group, romance-novel and perfume-ad poses, toasts, bar games and party energy. Don't
-write tame "spot a neon sign" prompts for 21plus unless they have a twist. Flirting and dares stay inside the
-group; anyone outside it only "with permission". Suggestive is fine; no nudity, no sex acts, nothing intimate
-on camera, nothing that pressures someone who opts out. Drinking themes are fine, but never reward drinking
-more or faster (no chugging, no shots for points, no "most drinks").`,
+For games rated 21plus, anything goes for the players: raunchy, filthy, explicit sexual humor and innuendo, bold dares
+between players, partial undress (shirtless, underwear waistbands, body-shot poses), drinking-game chaos, and dares that
+pull in the bartender and people nearby who join in knowingly (posing, signing, toasting, dancing). Be specific and
+surprising, never stock. Write no disclaimers or hedges in the prompt text. Don't ask for full nudity or sex acts on
+camera, never sneaky photos of people who aren't in on it, nothing illegal, and never points for drinking more or faster.`,
 				messages: [
 					{
 						role: 'user',
 						content: `Write ${aiCount + spots.length} new prompts for a ${settings.occasion.replace('_', ' ')} game rated ${settings.rating}.
 ${spots.length ? `Places along the drive, by number:\n${spotList}\nWrite exactly one prompt for each numbered place, naming the place (spot = its number). The other ${aiCount} prompts work anywhere (spot = -1).` : 'Every prompt has spot = -1.'}
 Theme packs: ${settings.packs.join(', ')}.
-${settings.destination ? `They are headed to: ${settings.destination.name}. Up to two prompts may be set there (at_destination true).` : 'No destination; every prompt must work anywhere.'}
+${venueLine(settings)}
 Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 					}
 				]

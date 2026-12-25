@@ -7,6 +7,7 @@ import type { Game, GameSnapshot, Photo, Player } from '$lib/game/types';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
 import { demoLocation } from '$lib/photo/location';
 import { isLocked, openRoutePrompt } from '$lib/game/route';
+import { openWave, waveLine } from '$lib/game/waves';
 import { demoPhoto } from '$lib/photo/demo-photo';
 import { kv } from '$lib/photo/idb';
 import { ai } from './ai';
@@ -293,6 +294,34 @@ export function createMockBackend(): Backend {
 				const p = s.photos.find((x) => x.id === photoId);
 				if (p) p.hostRuling = ruling;
 			});
+		},
+
+		async unlockWave(gameId, wave, how) {
+			const s = read(gameId);
+			if (!s || s.game.status !== 'live') return;
+			const res = openWave(s.game, wave, how);
+			if (!res) return;
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { prompt: waveLine(res.opened) } });
+			await mutate(gameId, (cur) => {
+				const again = openWave(cur.game, wave, how);
+				if (!again) return;
+				cur.game.prompts = again.prompts;
+				cur.lines.push({ id: makeId('l_'), at: Date.now(), event: 'prompt_drop', text });
+			});
+		},
+
+		async removePhoto(gameId, photoId) {
+			let keys: string[] = [];
+			await mutate(gameId, (s) => {
+				const p = s.photos.find((x) => x.id === photoId);
+				if (!p) return;
+				keys = [p.key, p.originalKey];
+				s.photos = s.photos.filter((x) => x.id !== photoId);
+				s.votes = s.votes.filter((v) => v.photoId !== photoId);
+				s.favorites = s.favorites.filter((f) => f.photoId !== photoId);
+			});
+			await Promise.all(keys.map((k) => photos.del(`${gameId}/${k}`).catch(() => {})));
+			for (const k of keys) urlCache.delete(`${gameId}/${k}`);
 		},
 
 		async toggleFavorite(gameId, playerId, photoId) {

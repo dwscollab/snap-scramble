@@ -10,6 +10,7 @@
 		photos,
 		destination = null,
 		route = null,
+		sensitiveFor = () => false,
 		urlFor,
 		captionFor,
 		byFor,
@@ -19,6 +20,8 @@
 		destination?: Place | null;
 		/** Road trips: the planned drive, drawn under the pins, with its towns and landmarks. */
 		route?: TripRoute | null;
+		/** Photos shown blurred until tapped. */
+		sensitiveFor?: (p: Photo) => boolean;
 		urlFor: (p: Photo) => string;
 		captionFor: (p: Photo) => string;
 		byFor: (p: Photo) => string;
@@ -178,7 +181,7 @@
 	{/if}
 	{#if selected}
 		<div class="pop" role="dialog" aria-label="Photo">
-			<InstantPrint src={urlFor(selected)} caption={captionFor(selected)} by={byFor(selected)} stamp={selected.placeName ?? ''} width={220} tilt={-2} />
+			<InstantPrint src={urlFor(selected)} caption={captionFor(selected)} by={byFor(selected)} stamp={selected.placeName ?? ''} width={220} tilt={-2} sensitive={sensitiveFor(selected)} />
 			<button class="btn small close" onclick={() => (selected = null)} {@attach (el) => el.focus()}>Close</button>
 		</div>
 	{/if}

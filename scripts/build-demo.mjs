@@ -1,6 +1,6 @@
 // Builds the phone-playable demo: a static single-page app with hash routing and
 // every service mocked. Hash routing can't include server files, so this copies
-// the project to a temp folder without src/routes/api and the server hook.
+// the project to a temp folder without src/routes/api, src/routes/auth and the server hook.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -11,6 +11,7 @@ rmSync(tmp, { recursive: true, force: true });
 mkdirSync(tmp);
 for (const f of ['src', 'static', 'package.json', 'svelte.config.js', 'vite.config.ts', 'tsconfig.json']) cpSync(join(root, f), join(tmp, f), { recursive: true });
 rmSync(join(tmp, 'src/routes/api'), { recursive: true, force: true });
+rmSync(join(tmp, 'src/routes/auth'), { recursive: true, force: true }); // email-link sign-in, server only
 rmSync(join(tmp, 'src/hooks.server.ts'), { force: true });
 rmSync(join(tmp, 'src/lib/server'), { recursive: true, force: true });
 rmSync(join(tmp, 'src/routes/+layout.ts'), { force: true }); // page options don't apply with hash routing

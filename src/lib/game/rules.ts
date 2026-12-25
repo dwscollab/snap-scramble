@@ -48,6 +48,12 @@ export function eligibleVoters(photo: Photo, players: Player[], game: Game): Pla
  */
 export function resolvePhoto(photo: Photo, votes: Vote[], players: Player[], game: Game): PhotoStatus {
 	if (photo.hostRuling) return photo.hostRuling;
+	// Nudity (or a judge that wouldn't look): the host decides, and the photo stays in
+	// the game, blurred. A playing host can't rule on their own photo, so the group votes.
+	if (photo.judge?.sensitive) {
+		const host = players.find((p) => p.isHost);
+		if (!(game.hostPlays && host && host.id === photo.playerId)) return 'host';
+	}
 	if (photo.placeCheck === 'out') return 'fail';
 	if (game.judging !== 'votes' && !photo.judge && !photo.challenged) return 'judging';
 
@@ -92,6 +98,24 @@ export function voteQueue(s: GameSnapshot, playerId: string): Photo[] {
 }
 
 /** Photos waiting for the host's ruling. */
+export type PhotoView = 'show' | 'blur' | 'hidden';
+const adultGame = (g: Pick<Game, 'rating'>) => g.rating === '21plus' || g.rating === '18plus';
+
+/**
+ * How a photo shows to a viewer. Sensitive photos are blurred behind tap-to-reveal
+ * in adult games. In family and teen games they're hidden from other players until
+ * the host keeps them (then blurred), or removes them. Owners see their own.
+ */
+export function photoView(photo: Photo, game: Pick<Game, 'rating'>, viewerId: string | null, viewerIsHost: boolean): PhotoView {
+	if (!photo.judge?.sensitive) return 'show';
+	if (viewerId && photo.playerId === viewerId) return 'show';
+	if (adultGame(game) || viewerIsHost || photo.hostRuling) return 'blur';
+	return 'hidden';
+}
+
+/** Never send a sensitive photo to another AI step (remix, gallery effects) or a shareable export. */
+export const aiShareable = (photo: Photo) => !photo.judge?.sensitive;
+
 export function hostQueue(s: GameSnapshot): Photo[] {
 	return s.photos.filter((p) => p.status === 'host');
 }

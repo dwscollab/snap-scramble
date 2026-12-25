@@ -10,12 +10,13 @@
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import { getCharacter } from '$lib/content/characters';
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
-	import { canFavorite, photoFor, timeLeftMs } from '$lib/game/rules';
+	import { canFavorite, photoFor, photoView, timeLeftMs } from '$lib/game/rules';
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { GamePrompt, Photo, PresetId } from '$lib/game/types';
 	import { flush, onQueueChange } from '$lib/photo/queue';
 	import { demoDrive, demoLocation } from '$lib/photo/location';
 	import { isLocked, isRoutePrompt, kmAhead, milesLabel, shouldUnlock } from '$lib/game/route';
+	import { nextWave, waveDueAt } from '$lib/game/waves';
 	import { demoBuild, isMock } from '$lib/services/env';
 	import { ui } from '$lib/ui/theme.svelte';
 
@@ -34,7 +35,10 @@
 	const meId = $derived(session.playerId);
 	const left = $derived(game ? timeLeftMs(game, now) : null);
 	const myPhotos = $derived(s && meId ? s.photos.filter((p) => p.playerId === meId) : []);
-	const feed = $derived(s ? [...s.photos].sort((a, b) => b.createdAt - a.createdAt) : []);
+	// Sensitive photos: blurred in adult games, hidden from other players in family games until the host keeps them.
+	const viewOf = (p: Photo) => (game ? photoView(p, game, meId, session.isHost) : 'show');
+	const feed = $derived(s ? [...s.photos].filter((p) => viewOf(p) !== 'hidden').sort((a, b) => b.createdAt - a.createdAt) : []);
+	const mappable = $derived(s ? s.photos.filter((p) => viewOf(p) !== 'hidden') : []);
 	const myFavs = $derived(s && meId ? s.favorites.filter((f) => f.playerId === meId).map((f) => f.photoId) : []);
 	const playing = $derived(!!session.player && (!session.isHost || !!game?.hostPlays));
 
@@ -102,7 +106,22 @@
 	});
 
 	// --- route prompts: they open as someone in the car gets close ---
-	const locked = $derived(game ? game.prompts.filter(isLocked).sort((a, b) => (a.alongKm ?? 0) - (b.alongKm ?? 0)) : []);
+	const locked = $derived(game ? game.prompts.filter((p) => isLocked(p) && isRoutePrompt(p)).sort((a, b) => (a.alongKm ?? 0) - (b.alongKm ?? 0)) : []);
+	// --- all-night games: waves of new prompts; any phone drops one once it's due ---
+	const wave = $derived(game ? nextWave(game.prompts) : null);
+	const waveSize = $derived(game && wave !== null ? game.prompts.filter((p) => p.wave === wave).length : 0);
+	const waveIsLast = $derived(!!game && wave !== null && game.prompts.some((p) => p.wave === wave && p.lastCall));
+	const waveDue = $derived(game && wave !== null ? waveDueAt(game, wave) : null);
+	const waveSent = new Set<number>();
+	$effect(() => {
+		if (!game || game.status !== 'live' || wave === null || waveDue === null || now < waveDue || waveSent.has(wave)) return;
+		const w = wave;
+		waveSent.add(w);
+		void session.api().then((b) => b.unlockWave(game.id, w, 'time')).catch(() => waveSent.delete(w));
+	});
+	function dropWaveNow() {
+		if (game && wave !== null) void act((b) => b.unlockWave(game.id, wave!, 'host'));
+	}
 	const openPrompts = $derived(game ? game.prompts.filter((p) => !isLocked(p)) : []);
 	let here = $state<{ lat: number; lng: number } | null>(null);
 	let geoOff = $state(false);
@@ -180,6 +199,16 @@
 </script>
 
 {#snippet comingUp()}
+	{#if game && game.status === 'live' && wave !== null}
+		<section class="panel stack coming" aria-labelledby="wave-title">
+			<h2 id="wave-title">{waveIsLast ? 'Last call is coming' : 'Next wave'}</h2>
+			<p class="small">
+				{waveSize} new {waveSize === 1 ? 'prompt' : 'prompts'}{waveIsLast ? ', worth double' : ''}
+				{waveDue !== null && waveDue > now ? `in about ${Math.max(1, Math.ceil((waveDue - now) / 60000))} min.` : 'any moment now.'}
+			</p>
+			{#if session.isHost}<button class="btn small quiet" onclick={dropWaveNow}>Drop it now</button>{/if}
+		</section>
+	{/if}
 	{#if game && locked.length}
 		<section class="panel stack coming" aria-labelledby="coming-title">
 			<h2 id="coming-title">Coming up on the drive</h2>
@@ -264,7 +293,7 @@
 					{#each s.photos.filter((p) => p.status === 'pass') as p (p.id)}
 						{const picked = $derived(myFavs.includes(p.id))}
 						<div class={['fav', { picked }]}>
-							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} pressed={p.playerId === meId ? undefined : picked} onclick={meId && canFavorite(s, meId, p.id) ? () => act((b) => b.toggleFavorite(game.id, meId!, p.id)) : undefined} />
+							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} pressed={p.playerId === meId ? undefined : picked} onclick={meId && canFavorite(s, meId, p.id) ? () => act((b) => b.toggleFavorite(game.id, meId!, p.id)) : undefined}  sensitive={viewOf(p) === 'blur'} />
 							{#if picked}<span class="star" aria-hidden="true">Favorite</span>{/if}
 						</div>
 					{/each}
@@ -281,7 +310,7 @@
 				{const v = $derived(session.myVotes[0])}
 				<section class="panel stack vote">
 					<h2>Does this count?</h2>
-					<InstantPrint src={session.url(v)} caption={session.promptText(v.promptId)} by={session.nickname(v.playerId)} width={220} />
+					<InstantPrint src={session.url(v)} caption={session.promptText(v.promptId)} by={session.nickname(v.playerId)} width={220} sensitive={viewOf(v) === 'blur'} />
 					{#if v.judge}<p class="muted small">{v.judge.reason}</p>{/if}
 					<div class="row">
 						<button class="btn" onclick={() => act((b) => b.vote(game.id, v.id, meId!, true))}>It counts</button>
@@ -293,12 +322,15 @@
 				{const h = $derived(session.hostRulings[0])}
 				<section class="panel stack vote">
 					<h2>Your call, host</h2>
-					<InstantPrint src={session.url(h)} caption={session.promptText(h.promptId)} by={session.nickname(h.playerId)} width={220} />
-					{#if h.judge}<p class="muted small">{h.judge.reason}</p>{/if}
+					<InstantPrint src={session.url(h)} caption={session.promptText(h.promptId)} by={session.nickname(h.playerId)} width={220} sensitive={!!h.judge?.sensitive} />
+					{#if h.judge?.sensitive}
+						<p class="muted small">The AI judge flagged nudity, so this one is yours to judge. It stays in the game, blurred{game.rating === 'family' || game.rating === 'teen' ? ', and other players don\'t see it until you decide' : ''}.</p>
+					{:else if h.judge}<p class="muted small">{h.judge.reason}</p>{/if}
 					{#if h.playerId === meId}<p class="muted small">This one is yours, so the group should decide. Pass the phone or count it generously.</p>{/if}
 					<div class="row">
 						<button class="btn" onclick={() => act((b) => b.hostRule(game.id, h.id, 'pass'))}>Counts</button>
 						<button class="btn quiet" onclick={() => act((b) => b.hostRule(game.id, h.id, 'fail'))}>Doesn't count</button>
+						{#if h.judge?.sensitive}<button class="btn quiet danger" onclick={() => act((b) => b.removePhoto(game.id, h.id))}>Remove photo</button>{/if}
 					</div>
 				</section>
 			{/if}
@@ -333,6 +365,7 @@
 									<span class="pmeta">
 										<span class="badge">{p.points} pts</span>
 										{#if p.place}<span class="badge">{isRoutePrompt(p) ? 'on the drive, near' : 'near'} {p.place.name}</span>{/if}
+										{#if p.lastCall}<span class="badge accent">last call, double points</span>{/if}
 										{#if p.involvesPeople}<span class="badge">ask first</span>{/if}
 										{#if st === 'pass'}<span class="badge accent">counted</span>{:else if st === 'voting'}<span class="badge">vote</span>{:else if st === 'judging'}<span class="badge">judging</span>{:else if st === 'host'}<span class="badge">host call</span>{:else if st === 'fail'}<span class="badge">try again</span>{/if}
 									</span>
@@ -356,7 +389,7 @@
 				<div class="grid">
 					{#each feed as p (p.id)}
 						<div class="feeditem">
-							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} />
+							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} sensitive={viewOf(p) === 'blur'} />
 							{#if p.judge && p.status !== 'judging'}<p class="reason small">{p.judge.reason}</p>{/if}
 							{#if p.placeCheck === 'out'}<p class="reason small">Taken too far from the place, so it doesn't count.</p>{/if}
 							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.judging !== 'votes'}
@@ -366,7 +399,7 @@
 					{/each}
 				</div>
 			{:else if tab === 'map'}
-				<MapView photos={s.photos} destination={game.destination} route={game.route} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
+				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) === 'blur'} destination={game.destination} route={game.route} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
 				<table class="scores on-card">
 					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>

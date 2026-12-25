@@ -258,7 +258,8 @@ export function spreadPick<T>(list: T[], n: number): T[] {
 }
 
 export const isRoutePrompt = (p: GamePrompt) => typeof p.alongKm === 'number';
-export const isLocked = (p: GamePrompt) => isRoutePrompt(p) && !p.unlockedAt;
+/** Locked: a route prompt you haven't reached yet, or an all-night prompt whose wave hasn't dropped. */
+export const isLocked = (p: GamePrompt) => (isRoutePrompt(p) || (p.wave ?? 0) > 0) && !p.unlockedAt;
 
 /**
  * Should this route prompt open for someone at `pos`? Yes when they're within

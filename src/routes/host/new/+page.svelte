@@ -6,11 +6,13 @@
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import EmailSignIn from '$lib/components/EmailSignIn.svelte';
 	import { charactersFor } from '$lib/content/characters';
-	import { defaultPacks, packsFor } from '$lib/content/prompts';
+	import { adultPackFor, defaultPacks, packsFor } from '$lib/content/prompts';
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
 	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
 	import { makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
+	import { assignWaves } from '$lib/game/waves';
+	import { venueName } from '$lib/game/venue';
 	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, TripRoute } from '$lib/game/types';
 	import { ai } from '$lib/services/ai';
 	import { backend, me } from '$lib/services/backend';
@@ -36,6 +38,7 @@
 	let hostPlays = $state(true);
 	let judging = $state<Judging>('ai_votes');
 	let characterId = $state('ranger');
+	let allNight = $state(false);
 	let destination = $state<Place | null>(null);
 	let destQuery = $state('');
 	let destResults = $state<Place[]>([]);
@@ -70,9 +73,14 @@
 	function pickOccasion(o: Occasion) {
 		occasion = o;
 		packs = defaultPacks(o).filter((id) => packsFor(rating, o, ui.afterDark).some((p) => p.id === id));
-		const adultPack = rating === '21plus' ? 'bar' : rating === '18plus' ? 'afterdark' : null;
+		const adultPack = adultPackFor(rating, o);
 		if (adultPack && packsFor(rating, o, ui.afterDark).some((p) => p.id === adultPack)) packs = [adultPack];
 		if (o === 'night_out') promptCount = 8;
+		if (o !== 'night_out' && o !== 'party') allNight = false;
+		if (o !== 'road_trip') {
+			destination = null;
+			destResults = [];
+		}
 	}
 	function pickRating(r: Rating) {
 		rating = r;
@@ -80,12 +88,22 @@
 		const allowed = packsFor(r, occasion, ui.afterDark).map((p) => p.id);
 		// Adult tiers start with just their own pack, so the list isn't watered down
 		// by family prompts. Hosts can still add other packs.
-		if (r === '21plus' && allowed.includes('bar')) packs = ['bar'];
-		else if (r === '18plus' && allowed.includes('afterdark')) packs = ['afterdark'];
-		else packs = packs.filter((p) => allowed.includes(p) && p !== 'bar' && p !== 'afterdark');
+		const adultPack = adultPackFor(r, occasion);
+		if (adultPack && allowed.includes(adultPack)) packs = [adultPack];
+		else packs = packs.filter((p) => allowed.includes(p) && !['bar', 'houseparty', 'afterdark'].includes(p));
 		if (!packs.length) packs = (r === 'family' || r === 'teen' ? defaultPacks(occasion) : allowed).filter((id) => allowed.includes(id)).slice(0, 2);
 		if (!packs.length) packs = allowed.slice(0, 2);
-		if (!charactersFor(r).some((c) => c.id === characterId)) characterId = charactersFor(r)[0].id;
+		// adult tiers default to their own host character (the bartender for 21+, the late-night host for 18+)
+		const own = charactersFor(r).find((c) => c.tier === r);
+		if (own && (r === '21plus' || r === '18plus')) characterId = own.id;
+		else if (!charactersFor(r).some((c) => c.id === characterId)) characterId = charactersFor(r)[0].id;
+	}
+	function setAllNight(on: boolean) {
+		allNight = on;
+		if (on) {
+			timerMinutes = null;
+			promptCount = tuning.allNight.promptCounts[1];
+		} else promptCount = occasion === 'night_out' ? 8 : 12;
 	}
 	function togglePack(id: string) {
 		packs = packs.includes(id) ? packs.filter((p) => p !== id) : [...packs, id];
@@ -142,6 +160,7 @@
 		characterId,
 		destination,
 		route: occasion === 'road_trip' ? route : null,
+		allNight: (occasion === 'night_out' || occasion === 'party') && allNight,
 		afterDark: ui.afterDark
 	});
 
@@ -150,6 +169,7 @@
 	let draftSource = $state<'library' | 'ai'>('library');
 	let drafting = $state(false);
 	let custom = $state('');
+	const shown = $derived(allNight ? assignWaves(prompts) : prompts);
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
@@ -192,7 +212,8 @@
 		createError = null;
 		try {
 			const be = await backend();
-			const res = await be.createGame($state.snapshot(settings) as GameSettings, $state.snapshot(prompts) as GamePrompt[], { nickname, preset });
+			const list = $state.snapshot(prompts) as GamePrompt[];
+			const res = await be.createGame($state.snapshot(settings) as GameSettings, settings.allNight ? assignWaves(list) : list, { nickname, preset });
 			me.set(res.gameId, res.playerId);
 			goto(resolve('/game/[id]', { id: res.gameId }));
 		} catch (e) {
@@ -303,6 +324,24 @@
 					{/if}
 					{#if routeNote}<p class="notice" role="status">{routeNote}</p>{/if}
 				</div>
+			{:else if occasion === 'night_out' || occasion === 'party'}
+				<form class="stack" onsubmit={searchDest}>
+					<label class="field"><span>{occasion === 'night_out' ? 'Where are you going? (a bar, venue or neighborhood)' : 'Where is the party? (optional)'}</span>
+						<input type="search" placeholder={occasion === 'night_out' ? 'Bar name or neighborhood' : 'Venue, house or neighborhood'} bind:value={destQuery} />
+					</label>
+					<button class="btn small quiet" type="submit">Find it</button>
+				</form>
+				{#if destResults.length > 1 || (services.geo !== 'mock' && destResults.length)}
+					<div class="chips">
+						{#each destResults as d (d.placeId ?? d.name)}
+							<button class="chip" aria-pressed={destination?.name === d.name} onclick={() => (destination = d)}>{d.name}{d.area ? `, ${d.area}` : ''}</button>
+						{/each}
+					</div>
+				{/if}
+				{#if destination}
+					<p class="small">Tonight: <strong>{destination.name}</strong>{destination.kind ? ` (${destination.kind.toLowerCase()})` : ''} <button class="btn small quiet" onclick={() => (destination = null)} aria-label="Clear the place">Clear</button></p>
+					<p class="muted small">A few prompts will be set at {venueName(destination.name)}: its sign, walls, menu and staff.</p>
+				{/if}
 			{/if}
 		</section>
 
@@ -328,11 +367,21 @@
 
 		<section class="panel stack">
 			<h2>How it plays</h2>
+			{#if occasion === 'night_out' || occasion === 'party'}
+				<label class="check">
+					<input type="checkbox" checked={allNight} onchange={(e) => setAllNight(e.currentTarget.checked)} />
+					<span>All night: {tuning.allNight.firstWave} prompts to start, then {tuning.allNight.waveSize} new ones every {tuning.allNight.waveMinutes} minutes, and the last wave counts double</span>
+				</label>
+			{/if}
 			<div class="field"><span>Prompts</span>
-				<div class="chips">{#each tuning.promptCounts as n (n)}<button class="chip" aria-pressed={promptCount === n} onclick={() => (promptCount = n)}>{n}</button>{/each}</div>
+				<div class="chips">{#each allNight ? tuning.allNight.promptCounts : tuning.promptCounts as n (n)}<button class="chip" aria-pressed={promptCount === n} onclick={() => (promptCount = n)}>{n}</button>{/each}</div>
 			</div>
 			<div class="field"><span>Timer</span>
-				<div class="chips">{#each tuning.timerChoices as t (String(t))}<button class="chip" aria-pressed={timerMinutes === t} onclick={() => (timerMinutes = t)}>{t ? `${t} min` : 'No timer'}</button>{/each}</div>
+				{#if allNight}
+					<p class="muted small">No timer: the host ends it when the night ends.</p>
+				{:else}
+					<div class="chips">{#each tuning.timerChoices as t (String(t))}<button class="chip" aria-pressed={timerMinutes === t} onclick={() => (timerMinutes = t)}>{t ? `${t} min` : 'No timer'}</button>{/each}</div>
+				{/if}
 			</div>
 			<div class="field"><span>Judging</span>
 				<div class="chips">
@@ -355,9 +404,9 @@
 			</div>
 			{#if draftSource === 'ai'}<p class="muted small">Some of these are new AI prompts.</p>{/if}
 			<ol class="plist">
-				{#each prompts as p (p.id)}
+				{#each shown as p (p.id)}
 					<li>
-						<span class="ptext">{p.text}{#if isRoutePrompt(p)}<span class="badge">on the drive, opens near {p.place?.name}</span>{:else if p.place}<span class="badge">near {p.place.name}</span>{/if}{#if p.placeholder}<span class="badge">placeholder</span>{/if}</span>
+						<span class="ptext">{p.text}{#if isRoutePrompt(p)}<span class="badge">on the drive, opens near {p.place?.name}</span>{:else if p.place}<span class="badge">near {p.place.name}</span>{/if}{#if p.placeholder}<span class="badge">placeholder</span>{/if}{#if p.lastCall}<span class="badge">last call, double</span>{:else if (p.wave ?? 0) > 0}<span class="badge">wave {(p.wave ?? 0) + 1}</span>{/if}</span>
 						<span class="pmeta">{p.points}</span>
 						<button class="btn small quiet" onclick={() => swap(p.id)} aria-label="Swap {p.text}">Swap</button>
 						<button class="btn small quiet" onclick={() => remove(p.id)} aria-label="Remove {p.text}"><span aria-hidden="true">✕</span></button>

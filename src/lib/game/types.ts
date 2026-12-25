@@ -16,6 +16,10 @@ export interface Place {
 	lng: number;
 	radiusKm: number;
 	placeId?: string;
+	/** What kind of place it is, from Google (for example "Bar" or "Brewpub"). */
+	kind?: string;
+	/** A short address or neighborhood, for prompts about the street outside. */
+	area?: string;
 }
 
 /** A town or landmark along the drive that route prompts are set at. */
@@ -64,7 +68,11 @@ export interface GamePrompt extends Omit<Prompt, 'location'> {
 	alongKm?: number;
 	/** When a route prompt opened, and how (someone got close, or the host opened it). */
 	unlockedAt?: number | null;
-	unlockedBy?: 'near' | 'host' | null;
+	unlockedBy?: 'near' | 'host' | 'time' | null;
+	/** All-night games: which wave the prompt drops in (0 is open from the start). */
+	wave?: number;
+	/** The last wave of an all-night game: double points. */
+	lastCall?: boolean;
 }
 
 export interface Character {
@@ -102,6 +110,8 @@ export interface GameSettings {
 	destination: Place | null;
 	/** Road trips: the planned drive, for prompts along the way. */
 	route?: TripRoute | null;
+	/** Night out and party: an open-ended game with new prompts dropping in waves. */
+	allNight?: boolean;
 	afterDark: boolean;
 }
 
@@ -151,7 +161,8 @@ export interface Photo {
 	placeName: string | null;
 	/** 'in' / 'out' for place prompts, null for anywhere prompts or no location. */
 	placeCheck: 'in' | 'out' | 'unknown' | null;
-	judge: { verdict: Verdict; reason: string } | null;
+	/** The AI judge's call. `sensitive`: it saw nudity (or declined to look), so the host judges it and it's blurred or hidden. */
+	judge: { verdict: Verdict; reason: string; sensitive?: boolean } | null;
 	challenged: boolean;
 	hostRuling: 'pass' | 'fail' | null;
 	status: PhotoStatus;

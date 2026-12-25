@@ -28,6 +28,8 @@ export const tuning = {
 	routePromptShare: 0.34,
 	/** Spots farther than this from the road are skipped (no detours). */
 	routeMaxOffKm: 6,
+	/** All-night games: prompts open at the start, then a new wave every so often; the last wave counts double. */
+	allNight: { firstWave: 6, waveSize: 4, waveMinutes: 30, lastCallMultiplier: 2, promptCounts: [16, 24, 32] },
 	/** Signed-in hosts stay signed in on their phone this long, then sign in again. */
 	signInDays: 30
 };

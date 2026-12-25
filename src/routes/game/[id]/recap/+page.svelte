@@ -6,6 +6,7 @@
 	import InstantPrint from '$lib/components/InstantPrint.svelte';
 	import MapView from '$lib/components/MapView.svelte';
 	import { getCharacter } from '$lib/content/characters';
+	import { photoView } from '$lib/game/rules';
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { Photo } from '$lib/game/types';
 	import { ui } from '$lib/ui/theme.svelte';
@@ -29,7 +30,9 @@
 		return () => (ui.gameAfterDark = false);
 	});
 
-	const passed = $derived(s ? s.photos.filter((p) => p.status === 'pass').sort((a, b) => a.createdAt - b.createdAt) : []);
+	// Sensitive photos stay in the wrap-up, blurred until tapped (hidden in family games unless the host kept them).
+	const passed = $derived(s && game ? s.photos.filter((p) => p.status === 'pass' && photoView(p, game, session.playerId, session.isHost) !== 'hidden').sort((a, b) => a.createdAt - b.createdAt) : []);
+	const blurFor = (p: Photo) => !!game && photoView(p, game, session.playerId, session.isHost) === 'blur';
 	const favCount = (id: string) => s?.favorites.filter((f) => f.photoId === id).length ?? 0;
 	const topPhoto = $derived(passed.length ? [...passed].sort((a, b) => favCount(b.id) - favCount(a.id))[0] : null);
 	const recapLines = $derived(s ? s.lines.filter((l) => l.event === 'recap') : []);
@@ -73,7 +76,7 @@
 		{#if topPhoto}
 			<section class="stack center">
 				<h2>Crowd favorite</h2>
-				<InstantPrint src={session.url(topPhoto, showOriginal)} caption={session.promptText(topPhoto.promptId)} by={session.nickname(topPhoto.playerId)} stamp={topPhoto.placeName ?? ''} width={280} tilt={-2} />
+				<InstantPrint src={session.url(topPhoto, showOriginal)} caption={session.promptText(topPhoto.promptId)} by={session.nickname(topPhoto.playerId)} stamp={topPhoto.placeName ?? ''} width={280} tilt={-2} sensitive={blurFor(topPhoto)} />
 			</section>
 		{/if}
 
@@ -84,14 +87,14 @@
 			</div>
 			<div class="table">
 				{#each passed as p (p.id)}
-					<InstantPrint src={session.url(p, showOriginal)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} onclick={() => (open = p)} />
+					<InstantPrint src={session.url(p, showOriginal)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} onclick={() => (open = p)} sensitive={photoView(p, game, session.playerId, session.isHost) === 'blur'} />
 				{/each}
 			</div>
 		</section>
 
 		<section class="stack">
 			<h2>Where you went</h2>
-			<MapView photos={passed} destination={game.destination} route={game.route} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
+			<MapView photos={passed} sensitiveFor={blurFor} destination={game.destination} route={game.route} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
 		</section>
 
 		<p class="muted small">Photos stay private to this game. In the full version, players who opt in get a private gallery link by email, and games are deleted after a year.</p>
@@ -100,7 +103,7 @@
 
 	{#if open}
 		<div class="viewer" role="dialog" aria-modal="true" aria-label="Photo">
-			<InstantPrint src={session.url(open, showOriginal)} caption={session.promptText(open.promptId)} by={session.nickname(open.playerId)} stamp={open.placeName ?? ''} width="min(86vw, 420px)" />
+			<InstantPrint src={session.url(open, showOriginal)} caption={session.promptText(open.promptId)} by={session.nickname(open.playerId)} stamp={open.placeName ?? ''} width="min(86vw, 420px)" sensitive={photoView(open, game, session.playerId, session.isHost) === 'blur'} />
 			<p class="small">Press and hold the photo to save it.</p>
 			<button class="btn" onclick={() => (open = null)} {@attach (el) => el.focus()}>Close</button>
 		</div>

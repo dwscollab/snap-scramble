@@ -1,10 +1,13 @@
 import { error, json } from '@sveltejs/kit';
 import { canFavorite } from '$lib/game/rules';
 import { openRoutePrompt } from '$lib/game/route';
+import { openWave, waveLine } from '$lib/game/waves';
 import type { PresetId } from '$lib/game/types';
 import { requireMember, settle } from '$lib/server/games';
 import { hostLine } from '$lib/server/ai';
 import { supabaseAdmin } from '$lib/server/supabase';
+import { deletePhotoFiles } from '$lib/server/r2';
+import { enabled } from '$lib/server/env';
 import type { RequestHandler } from './$types';
 
 type Body =
@@ -15,11 +18,13 @@ type Body =
 	| { action: 'favorite'; photoId: string }
 	| { action: 'preset'; preset: PresetId }
 	| { action: 'time_warning'; minutes: number }
-	| { action: 'unlock'; promptId: string; host?: boolean; lat?: number; lng?: number };
+	| { action: 'unlock'; promptId: string; host?: boolean; lat?: number; lng?: number }
+	| { action: 'remove'; photoId: string }
+	| { action: 'wave'; wave: number; host?: boolean };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const body = (await request.json()) as Body;
-	const hostOnly = ['start', 'end', 'finish', 'rule', 'time_warning'].includes(body.action) || (body.action === 'unlock' && !!body.host);
+	const hostOnly = ['start', 'end', 'finish', 'rule', 'time_warning', 'remove'].includes(body.action) || ((body.action === 'unlock' || body.action === 'wave') && !!body.host);
 	const { snapshot: s, player, isHost } = await requireMember(locals, params.id, { host: hostOnly });
 	const db = supabaseAdmin();
 	const now = new Date();
@@ -74,6 +79,22 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		case 'time_warning': {
 			const text = await hostLine(s.game.characterId, s.game.rating, 'time_warning', { minutes: body.minutes });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'time_warning', text });
+			break;
+		}
+		case 'wave': {
+			if (s.game.status !== 'live') error(400, 'The hunt isn\'t running');
+			const res = openWave(s.game, Number(body.wave), body.host ? 'host' : 'time', now.getTime());
+			if (!res) break; // not due yet, already out, or out of order
+			await db.from('games').update({ prompts: res.prompts }).eq('id', s.game.id);
+			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { prompt: waveLine(res.opened) });
+			await db.from('host_lines').insert({ game_id: s.game.id, event: 'prompt_drop', text });
+			break;
+		}
+		case 'remove': {
+			const photo = s.photos.find((p) => p.id === body.photoId);
+			if (!photo) error(404, 'Photo not found');
+			await db.from('photos').delete().eq('id', photo.id).eq('game_id', s.game.id); // votes and favorites cascade
+			if (enabled.r2) await deletePhotoFiles(s.game.id, [photo.key, photo.originalKey]).catch(() => {});
 			break;
 		}
 		case 'unlock': {

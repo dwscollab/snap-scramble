@@ -149,6 +149,8 @@ export function createSupabaseBackend(): Backend {
 		vote: (gameId, photoId, _playerId, approve) => action(gameId, { action: 'vote', photoId, approve }),
 		challenge: (gameId, photoId) => action(gameId, { action: 'challenge', photoId }),
 		hostRule: (gameId, photoId, ruling) => action(gameId, { action: 'rule', photoId, ruling }),
+		removePhoto: (gameId, photoId) => action(gameId, { action: 'remove', photoId }),
+		unlockWave: (gameId, wave, how) => action(gameId, { action: 'wave', wave, host: how === 'host' }),
 		toggleFavorite: (gameId, _playerId, photoId) => action(gameId, { action: 'favorite', photoId }),
 		setPreset: (gameId, _playerId, preset) => action(gameId, { action: 'preset', preset }),
 		timeWarning: (gameId, minutes) => action(gameId, { action: 'time_warning', minutes }),

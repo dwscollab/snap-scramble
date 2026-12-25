@@ -3,6 +3,7 @@
 import { library } from '$lib/content/prompts';
 import { ratingAllowed, tuning } from './config';
 import { isRoutePrompt, routePrompts, templatePrompt } from './route';
+import { isVenuePrompt, venuePrompt, venuePrompts } from './venue';
 import type { Difficulty, GamePrompt, GameSettings, Prompt, PromptType } from './types';
 
 function shuffle<T>(arr: T[], rand: () => number): T[] {
@@ -56,6 +57,12 @@ export function buildPromptList(settings: GameSettings, rand: () => number = Mat
 		const rest = buildPromptList({ ...settings, route: null, promptCount: settings.promptCount - along.length }, rand, pool, exclude);
 		return [...rest, ...along];
 	}
+	// Night out and party with a place picked: a few prompts set at that place.
+	const atVenue = venuePrompts(settings);
+	if (atVenue.length) {
+		const rest = buildPromptList({ ...settings, destination: null, promptCount: settings.promptCount - atVenue.length }, rand, pool, exclude);
+		return [...rest.slice(0, 2), ...atVenue, ...rest.slice(2)];
+	}
 	const eligible = shuffle(eligiblePrompts(settings, pool).filter((p) => !exclude.includes(p.id)), rand);
 	const want: Record<Difficulty, number> = {
 		hard: Math.round(settings.promptCount * tuning.difficultyMix.hard),
@@ -82,6 +89,13 @@ export function buildPromptList(settings: GameSettings, rand: () => number = Mat
 export function swapPrompt(settings: GameSettings, current: GamePrompt[], id: string, rand: () => number = Math.random, pool: Prompt[] = library): GamePrompt[] {
 	const target = current.find((p) => p.id === id);
 	if (!target) return current;
+	if (isVenuePrompt(target) && settings.destination) {
+		const i = Number(target.id.match(/^venue-(\d+)/)?.[1] ?? 0);
+		const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 5;
+		const next = venuePrompt(settings, i, variant);
+		if (current.some((p) => p.text === next.text)) return current;
+		return current.map((p) => (p.id === id ? next : p));
+	}
 	if (isRoutePrompt(target) && settings.route) {
 		// same spot, different wording
 		const i = settings.route.spots.findIndex((sp) => sp.name === target.place?.name);

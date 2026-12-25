@@ -15,6 +15,7 @@
 		decorative = false,
 		pressed,
 		art,
+		sensitive = false,
 		onclick
 	}: {
 		src?: string;
@@ -30,8 +31,12 @@
 		pressed?: boolean;
 		/** Drawn picture instead of a photo (decorative prints). */
 		art?: Snippet;
+		/** Blurred until tapped (a photo the AI flagged for nudity). */
+		sensitive?: boolean;
 		onclick?: () => void;
 	} = $props();
+	let revealed = $state(false);
+	const veiled = $derived(sensitive && !revealed);
 
 	const labels: Record<string, string> = { voting: 'Vote', judging: 'Judging', host: 'Host call', fail: 'Didn\'t count' };
 	const w = $derived(typeof width === 'number' ? `${width}px` : width);
@@ -51,8 +56,13 @@
 		{#if art}
 			{@render art()}
 		{:else if src}
-			<img {src} alt={onclick ? '' : alt} loading="lazy" />
+			<img {src} alt={veiled ? '' : onclick ? '' : alt} loading="lazy" class={{ veiled }} />
 			{#if onclick}<span class="sr-only">Photo:</span>{/if}
+			{#if veiled && !onclick}
+				<button type="button" class="reveal" onclick={() => (revealed = true)}>Sensitive photo. Tap to show</button>
+			{:else if veiled}
+				<span class="reveal" aria-hidden="true">Sensitive photo</span>
+			{/if}
 		{:else}
 			<div class="developing" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : 'Photo developing'}><span>Developing…</span></div>
 		{/if}
@@ -74,6 +84,24 @@
 </svelte:element>
 
 <style>
+	img.veiled {
+		filter: blur(28px) saturate(0.6);
+		transform: scale(1.15);
+	}
+	.reveal {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: 12px;
+		text-align: center;
+		font: 700 0.9375rem Rubik, sans-serif;
+		color: #fff;
+		background: rgba(0, 0, 0, 0.55);
+		border: 0;
+		width: 100%;
+		cursor: pointer;
+	}
 	.print {
 		display: block;
 		width: var(--w);

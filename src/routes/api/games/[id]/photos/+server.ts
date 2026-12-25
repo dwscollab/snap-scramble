@@ -48,8 +48,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (e) error(500, e.message);
 	await settle(s);
 
-	// Judge (AI first; a timeout or refusal sends the photo to a vote).
-	if (s.game.judging !== 'votes' && check !== 'out') {
+	// Judge (AI first; a timeout sends the photo to a vote). The AI also looks for nudity
+	// even when the group votes on every photo, so sensitive photos reach the host.
+	if (check !== 'out') {
 		const before = (await getSnapshot(s.game.id))!;
 		const result = await judgePhoto(prompt.text, (body.judgeImage ?? '').slice(0, 400_000));
 		await db.from('photos').update({ judge: result }).eq('id', row.id);

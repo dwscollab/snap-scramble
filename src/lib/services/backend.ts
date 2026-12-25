@@ -44,6 +44,8 @@ export interface Backend {
 	vote(gameId: string, photoId: string, playerId: string, approve: boolean): Promise<void>;
 	challenge(gameId: string, photoId: string, playerId: string): Promise<void>;
 	hostRule(gameId: string, photoId: string, ruling: 'pass' | 'fail'): Promise<void>;
+	/** Host only: delete a photo for good (both versions, its votes and favorites). */
+	removePhoto(gameId: string, photoId: string): Promise<void>;
 	toggleFavorite(gameId: string, playerId: string, photoId: string): Promise<void>;
 	setPreset(gameId: string, playerId: string, preset: PresetId): Promise<void>;
 	timeWarning(gameId: string, minutes: number): Promise<void>;
@@ -52,6 +54,8 @@ export interface Backend {
 	 * close enough), or `host` to open it by hand (GPS off, a detour).
 	 */
 	unlockPrompt(gameId: string, promptId: string, how: { near: { lat: number; lng: number } } | 'host'): Promise<void>;
+	/** All-night games: drop the next wave, once it's due ('time') or any time (host). */
+	unlockWave(gameId: string, wave: number, how: 'time' | 'host'): Promise<void>;
 	photoUrl(gameId: string, key: string): Promise<string>;
 	/** Mock only: add simulated players so one phone can try the whole flow. */
 	addDemoPlayers?(gameId: string, count: number): Promise<void>;

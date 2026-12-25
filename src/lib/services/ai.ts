@@ -15,6 +15,7 @@ export interface JudgeInput {
 export interface JudgeResult {
 	verdict: Verdict;
 	reason: string;
+	sensitive?: boolean;
 }
 export interface LineInput {
 	characterId: string;

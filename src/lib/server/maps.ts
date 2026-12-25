@@ -30,15 +30,25 @@ export async function searchPlaces(query: string): Promise<Place[]> {
 		headers: {
 			'content-type': 'application/json',
 			'X-Goog-Api-Key': serverEnv.googleServerKey,
-			'X-Goog-FieldMask': 'places.id,places.displayName,places.location'
+			'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.primaryTypeDisplayName,places.shortFormattedAddress'
 		},
 		body: JSON.stringify({ textQuery: query, maxResultCount: 5 })
 	});
 	if (!res.ok) return [];
-	const data = (await res.json()) as { places?: { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number } }[] };
+	const data = (await res.json()) as {
+		places?: { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; shortFormattedAddress?: string }[];
+	};
 	return (data.places ?? [])
 		.filter((p) => p.location)
-		.map((p) => ({ name: p.displayName?.text ?? query, lat: p.location!.latitude, lng: p.location!.longitude, radiusKm: tuning.destinationRadiusKm, placeId: p.id }));
+		.map((p) => ({
+			name: p.displayName?.text ?? query,
+			lat: p.location!.latitude,
+			lng: p.location!.longitude,
+			radiusKm: tuning.destinationRadiusKm,
+			placeId: p.id,
+			kind: p.primaryTypeDisplayName?.text,
+			area: p.shortFormattedAddress
+		}));
 }
 
 // --- Road trip routes ----------------------------------------------------------

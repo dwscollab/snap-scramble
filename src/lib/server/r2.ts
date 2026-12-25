@@ -33,6 +33,12 @@ export async function viewUrl(gameId: string, key: string, seconds = 600): Promi
 	return getSignedUrl(s3(), new GetObjectCommand({ Bucket: serverEnv.r2.bucket, Key: objectKey(gameId, key) }), { expiresIn: seconds });
 }
 
+/** Delete specific photo files of a game (a photo the host removed). */
+export async function deletePhotoFiles(gameId: string, keys: string[]): Promise<void> {
+	const objs = keys.filter(safeKey).map((k) => ({ Key: `games/${gameId}/${k}` }));
+	if (objs.length) await s3().send(new DeleteObjectsCommand({ Bucket: serverEnv.r2.bucket, Delete: { Objects: objs } }));
+}
+
 export async function deleteGamePhotos(gameId: string): Promise<number> {
 	let deleted = 0;
 	let token: string | undefined;
