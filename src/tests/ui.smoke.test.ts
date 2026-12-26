@@ -86,7 +86,7 @@ describe('screens', () => {
 		// open the capture sheet for the first prompt
 		(document.querySelector('.pcard') as HTMLButtonElement).click();
 		await settle();
-		expect(document.body.textContent).toContain('Prints are square');
+		expect(document.body.textContent).toContain('Choose from photos');
 		// no camera API in this simulated browser: it falls back to the phone's camera app
 		button(document.body, 'Take photo').click();
 		await settle();

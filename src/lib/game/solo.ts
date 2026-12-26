@@ -130,30 +130,32 @@ export function soloActivity(title: string): SoloActivity {
 }
 
 // --- prompts per kind of place (written to one person: "you") ---
+/** "Pismo Beach's", "Los Osos'". */
+export const poss = (n: string) => (/s$/i.test(n) ? `${n}'` : `${n}'s`);
 const byKind: [RegExp, Template[]][] = [
 	[/park|trail|hiking|garden|forest|preserve|reserve|beach|lookout|national|state/i, [
 		{ text: (n) => `The best view in ${n}, with you in it`, type: 'place' },
-		{ text: (n) => `${n}'s sign or trailhead, with you beside it`, type: 'place' },
+		{ text: (n) => (/trail|trailhead/i.test(n) ? `The ${n} sign, with you beside it` : `${poss(n)} sign or trailhead, with you beside it`), type: 'place' },
 		{ text: (n) => `The oldest-looking tree in ${n}`, type: 'find_fast' },
 		{ text: (n) => `A perfect picnic spot in ${n}`, type: 'creative' },
 		{ text: (n) => `Something living in ${n} that isn't a person`, type: 'find_fast' }
 	]],
 	[/museum|gallery|theater|theatre|cultural/i, [
-		{ text: (n) => `${n}'s entrance, framed like a movie poster`, type: 'creative' },
+		{ text: (n) => `${poss(n)} entrance, framed like a movie poster`, type: 'creative' },
 		{ text: (n) => `The marquee, banner or sign at ${n}`, type: 'place' },
 		{ text: (n) => `Your best art-critic face outside ${n}`, type: 'creative' },
 		{ text: (n) => `The most dramatic architectural detail at ${n}`, type: 'creative' }
 	]],
 	[/caf[eé]|coffee|bakery|ice cream|restaurant|dessert|donut/i, [
 		{ text: (n) => `The best-looking thing at ${n}, styled for a cookbook`, type: 'object' },
-		{ text: (n) => `${n}'s sign, with your order in hand`, type: 'place' },
+		{ text: (n) => `${poss(n)} sign, with your order in hand`, type: 'place' },
 		{ text: (n) => `The menu item at ${n} you'd never dare order`, type: 'find_fast' },
 		{ text: (n) => `Your first bite at ${n}, mid-bite`, type: 'object' }
 	]],
 	[/book|record|shop|store|market|mall/i, [
 		{ text: (n) => `A staff pick at ${n} that describes your day`, type: 'find_fast' },
 		{ text: (n) => `The strangest thing for sale at ${n}`, type: 'find_fast' },
-		{ text: (n) => `${n}'s window display, shot like a magazine`, type: 'creative' }
+		{ text: (n) => `${poss(n)} window display, shot like a magazine`, type: 'creative' }
 	]],
 	[/bowling|amusement|arcade|cinema|movie|zoo|aquarium/i, [
 		{ text: (n) => `The sign at ${n}, with your best tourist pose`, type: 'place' },

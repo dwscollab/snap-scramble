@@ -8,6 +8,7 @@ import {
 	isLocked,
 	kmAhead,
 	milesLabel,
+	nearLabel,
 	openRoutePrompt,
 	pathLengthKm,
 	pickSpots,
@@ -146,6 +147,8 @@ describe('route prompts in a game', () => {
 		expect(milesLabel(16.1)).toBe('10 miles');
 		expect(milesLabel(0.5)).toBe('under a mile');
 		expect(milesLabel(1.61)).toBe('1 mile');
+		expect(nearLabel(0.4)).toBe('a quarter mile');
+		expect(nearLabel(1.5)).toBe('1 mile');
 	});
 });
 

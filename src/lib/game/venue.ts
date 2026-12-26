@@ -2,6 +2,7 @@
 // at setup): the place's name, sign, walls, menu, staff, booths. Built-in wording,
 // used when AI is off or busy, picked by the game's rating. Pure; unit tested.
 import { tuning } from './config';
+import { poss } from './solo';
 import type { Difficulty, GamePrompt, GameSettings, PromptType, Rating } from './types';
 
 type T = [text: (v: string) => string, type: PromptType, difficulty: Difficulty];
@@ -71,7 +72,7 @@ export const isVenuePrompt = (p: GamePrompt) => p.pack === 'venue';
 // --- Pride pack: LGBTQ+ spots nearby (found on Google at setup) ---------------
 const prideSpotTemplates: [(n: string) => string, PromptType, Difficulty][] = [
 	[(n) => `Your crew's grand entrance at ${n}, full runway energy`, 'group', 'medium'],
-	[(n) => `${n}'s sign, with your crew serving looks under it`, 'group', 'easy'],
+	[(n) => `${poss(n)} sign, with your crew serving looks under it`, 'group', 'easy'],
 	[(n) => `The best-dressed person at ${n}, crowned with a napkin tiara`, 'group', 'hard'],
 	[(n) => `Your crew's chosen-family portrait inside ${n}`, 'group', 'medium']
 ];

@@ -70,3 +70,14 @@ describe('solo explorer', () => {
 		expect(sameName('Riverside Park', 'Saint Joseph Cathedral')).toBe(false);
 	});
 });
+
+describe('place wording', () => {
+	it('does not double up trailhead names and handles names ending in s', async () => {
+		const { poss } = await import('./solo');
+		expect(poss('Los Osos')).toBe("Los Osos'");
+		expect(poss('Montaña de Oro')).toBe("Montaña de Oro's");
+		const list = soloPrompts(settings([{ name: 'Juan Bautista de Anza Trailhead', lat: 37.33, lng: -121.89, kind: 'Hiking area', km: 0.3 }], 5));
+		expect(list.length).toBeGreaterThan(0);
+		for (const p of list) expect(p.text).not.toMatch(/Trailhead's sign or trailhead/);
+	});
+});

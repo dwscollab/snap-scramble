@@ -1,4 +1,6 @@
 <script lang="ts">
+	import PlaceMap from './PlaceMap.svelte';
+	import { nearLabel } from '$lib/game/route';
 	// Shoot (or pick) -> line up the square and edit with the player's preset -> post.
 	// The camera view is square like the print, so what you see is what's kept.
 	// GPS starts the moment the camera opens and again at the shutter.
@@ -218,7 +220,7 @@
 		}
 	}
 
-	const placeNote = $derived(prompt.place ? `Counts only near ${prompt.place.name} (within about ${tuning.destinationRadiusKm} km).` : null);
+	const placeNote = $derived(prompt.place ? `Photos count within about ${nearLabel(prompt.place.radiusKm || tuning.destinationRadiusKm)} of it.` : null);
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -290,6 +292,7 @@
 		<h2 class="prompt" id="shoot-title" tabindex="-1" bind:this={titleEl}>{prompt.text}</h2>
 		{#if prompt.involvesPeople}<p class="notice">Ask people before you photograph them.</p>{/if}
 		{#if prompt.passengersOnly}<p class="notice">Passengers only. Drivers keep their eyes on the road.</p>{/if}
+		{#if prompt.place}<PlaceMap place={prompt.place} />{/if}
 		{#if placeNote}<p class="muted small">{placeNote}</p>{/if}
 		<div class="stack">
 			{#if cameraNote}
@@ -305,8 +308,6 @@
 				Choose from photos
 				<input class="sr-only" type="file" accept="image/*" onchange={onFile} />
 			</label>
-			<p class="muted small">Prints are square. The camera shows exactly the square that's kept, and you can line up photos from your library before posting.</p>
-			<p class="muted small">Your location is saved with the photo for the map. If your phone won't share it, the photo still posts with "location unknown".</p>
 		</div>
 		{#if error}<p class="notice" role="alert">{error}</p>{/if}
 	</div>

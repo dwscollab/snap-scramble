@@ -289,9 +289,16 @@ export function kmAhead(p: GamePrompt, pos: LatLng | null, route: TripRoute | nu
 export const kmToMiles = (km: number) => km * 0.621371;
 export function milesLabel(km: number): string {
 	const mi = kmToMiles(km);
-	if (mi < 1) return 'under a mile';
+	if (mi < 0.75) return 'under a mile';
 	const n = mi < 10 ? Math.round(mi * 2) / 2 : Math.round(mi);
 	return `${n} ${n === 1 ? 'mile' : 'miles'}`;
+}
+/** Short distances in everyday words: "a quarter mile", "half a mile", then miles. */
+export function nearLabel(km: number): string {
+	const mi = kmToMiles(km);
+	if (mi < 0.375) return 'a quarter mile';
+	if (mi < 0.75) return 'half a mile';
+	return milesLabel(km);
 }
 export function durationLabel(min: number): string {
 	const h = Math.floor(min / 60);
