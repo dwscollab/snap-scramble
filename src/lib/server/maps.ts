@@ -2,7 +2,7 @@
 // server). Called only through SvelteKit routes so the key never reaches a phone.
 import { tuning } from '$lib/game/config';
 import { decodePolyline, encodePolyline, pathLengthKm, pickSpots, pointAlong, thinPath, type SpotCandidate } from '$lib/game/route';
-import { kmBetween } from '$lib/game/solo';
+import { generalActivity, kmBetween, suggestable } from '$lib/game/solo';
 import type { Place, PlaceFact, SoloPlace, TripRoute } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
 
@@ -23,24 +23,25 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string |
 	return pick?.long_name ?? null;
 }
 
-/** Places API (New) Text Search, used to pick the trip's destination (the arena). */
-export async function searchPlaces(query: string): Promise<Place[]> {
+/** Places API (New) Text Search, used to pick the trip's destination (the arena), or spots near a point. */
+export async function searchPlaces(query: string, near?: { lat: number; lng: number }): Promise<Place[]> {
 	if (!enabled.google) return [];
 	const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'X-Goog-Api-Key': serverEnv.googleServerKey,
-			'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.primaryTypeDisplayName,places.shortFormattedAddress'
+			'X-Goog-FieldMask': 'places.id,places.types,places.displayName,places.location,places.primaryTypeDisplayName,places.shortFormattedAddress'
 		},
-		body: JSON.stringify({ textQuery: query, maxResultCount: 5 })
+		body: JSON.stringify({ textQuery: query, maxResultCount: near ? 8 : 5, ...(near ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 8000 } } } : {}) })
 	});
 	if (!res.ok) return [];
 	const data = (await res.json()) as {
-		places?: { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; shortFormattedAddress?: string }[];
+		places?: { id: string; types?: string[]; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; shortFormattedAddress?: string }[];
 	};
 	return (data.places ?? [])
-		.filter((p) => p.location)
+		// a search the host typed returns what they asked for; suggestions near a point follow the landmarks-and-fun-spots rule
+		.filter((p) => p.location && (!near || suggestable(p.types ?? [])))
 		.map((p) => ({
 			name: p.displayName?.text ?? query,
 			lat: p.location!.latitude,
@@ -121,17 +122,17 @@ async function landmarksAlong(path: [number, number][]): Promise<SpotCandidate[]
 		headers: {
 			'content-type': 'application/json',
 			'X-Goog-Api-Key': serverEnv.googleServerKey,
-			'X-Goog-FieldMask': 'places.id,places.displayName,places.location'
+			'X-Goog-FieldMask': 'places.id,places.types,places.displayName,places.location'
 		},
 		body: JSON.stringify({
-			textQuery: 'famous landmarks and roadside attractions',
+			textQuery: 'historic landmarks, roadside attractions and fun local spots',
 			searchAlongRouteParameters: { polyline: { encodedPolyline: encodePolyline(path) } }
 		})
 	});
 	if (!res.ok) return [];
-	const data = (await res.json()) as { places?: { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number } }[] };
+	const data = (await res.json()) as { places?: { id: string; types?: string[]; displayName?: { text: string }; location?: { latitude: number; longitude: number } }[] };
 	return (data.places ?? [])
-		.filter((p) => p.location && p.displayName?.text)
+		.filter((p) => p.location && p.displayName?.text && suggestable(p.types ?? []))
 		.map((p) => ({ name: p.displayName!.text, lat: p.location!.latitude, lng: p.location!.longitude, kind: 'landmark' as const, placeId: p.id }));
 }
 
@@ -174,10 +175,9 @@ export async function planTrip(start: Place, destination: Place, stops: Place[])
 // One Places Nearby Search per game setup, plus a Wikipedia lookup for places
 // Google has no description for. Facts are quoted from those sources, never written by AI.
 
-const NEARBY_TYPES = ['tourist_attraction', 'museum', 'park', 'art_gallery', 'historical_landmark', 'library', 'church', 'performing_arts_theater', 'city_hall', 'zoo', 'aquarium'];
-const NEARBY_FALLBACK_TYPES = ['tourist_attraction', 'museum', 'park'];
+const NEARBY_FALLBACK_TYPES = ['tourist_attraction', 'museum', 'park', 'cafe'];
 
-type NearbyPlace = { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; editorialSummary?: { text: string } };
+type NearbyPlace = { id: string; types?: string[]; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; editorialSummary?: { text: string } };
 
 async function nearbySearch(lat: number, lng: number, radiusKm: number, types: string[]): Promise<{ ok: boolean; status: number; places: NearbyPlace[] }> {
 	const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
@@ -185,7 +185,7 @@ async function nearbySearch(lat: number, lng: number, radiusKm: number, types: s
 		headers: {
 			'content-type': 'application/json',
 			'X-Goog-Api-Key': serverEnv.googleServerKey,
-			'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.primaryTypeDisplayName,places.editorialSummary'
+			'X-Goog-FieldMask': 'places.id,places.types,places.displayName,places.location,places.primaryTypeDisplayName,places.editorialSummary'
 		},
 		body: JSON.stringify({
 			includedTypes: types,
@@ -203,15 +203,16 @@ async function nearbySearch(lat: number, lng: number, radiusKm: number, types: s
 }
 
 /** Real places within radiusKm, most popular first, each with a fact where a source has one. */
-export async function nearbyPlaces(lat: number, lng: number, radiusKm: number, want = 10): Promise<SoloPlace[]> {
+export async function nearbyPlaces(lat: number, lng: number, radiusKm: number, want = 10, types: string[] = generalActivity.types): Promise<SoloPlace[]> {
 	if (!enabled.google) return [];
-	let found = await nearbySearch(lat, lng, radiusKm, NEARBY_TYPES);
+	let found = await nearbySearch(lat, lng, radiusKm, types);
 	if (!found.ok && found.status === 400) found = await nearbySearch(lat, lng, radiusKm, NEARBY_FALLBACK_TYPES);
 	const seen = new Set<string>();
 	const places: SoloPlace[] = [];
 	for (const p of found.places) {
 		const name = p.displayName?.text?.trim();
 		if (!name || !p.location || seen.has(name.toLowerCase())) continue;
+		if (!suggestable(p.types ?? [])) continue; // landmarks and fun spots only: no religious places unless historic
 		seen.add(name.toLowerCase());
 		const at = { lat: p.location.latitude, lng: p.location.longitude };
 		const summary = p.editorialSummary?.text?.trim();

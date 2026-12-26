@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { demoPlaces, kmBetween, placeRadiusKm, soloPrompts } from './solo';
+import { demoPlaces, kmBetween, placeRadiusKm, soloActivity, soloPrompts, suggestable } from './solo';
 import { buildPromptList, swapPrompt } from './promptlist';
 import { firstSentence, sameName } from '$lib/server/maps';
 import type { GameSettings } from './types';
 
 const center = { name: 'Downtown', lat: 37.33, lng: -121.89, radiusKm: 1 };
 const settings = (places = demoPlaces(center, 1.6), promptCount = 8): GameSettings =>
-	({ title: 'Solo', occasion: 'solo', rating: 'family', packs: ['town', 'nature'], promptCount, timerMinutes: null, hostPlays: true, judging: 'ai_only', characterId: 'guide', destination: null, afterDark: false, explore: { center, radiusKm: 1.6, places } }) as GameSettings;
+	({ title: 'Solo explorer', occasion: 'solo', rating: 'family', packs: ['town', 'nature'], promptCount, timerMinutes: null, hostPlays: true, judging: 'ai_only', characterId: 'guide', destination: null, afterDark: false, explore: { center, radiusKm: 1.6, places } }) as GameSettings;
 
 describe('solo explorer', () => {
 	it('makes one prompt per place, near to far, tied to the place', () => {
@@ -21,12 +21,41 @@ describe('solo explorer', () => {
 		expect(out.filter((p) => p.pack === 'solo')).toHaveLength(3);
 		expect(out.filter((p) => p.pack !== 'solo').every((p) => !p.place)).toBe(true);
 	});
-	it('swaps a place prompt for new wording at the same place', () => {
+	it('swaps a place prompt for a different place first, then new wording', () => {
 		const s = settings();
 		const list = buildPromptList(s);
 		const next = swapPrompt(s, list, list[0].id);
-		expect(next[0].place?.name).toBe(list[0].place?.name);
-		expect(next[0].text).not.toBe(list[0].text);
+		expect(next[0].place?.name).not.toBe(list[0].place?.name);
+		expect(list.some((p) => p.place?.name === next[0].place?.name)).toBe(false);
+		const all = settings(demoPlaces(center, 1.6), 10);
+		const full = buildPromptList(all);
+		const reworded = swapPrompt(all, full, full[0].id);
+		expect(reworded[0].place?.name).toBe(full[0].place?.name);
+		expect(reworded[0].text).not.toBe(full[0].text);
+	});
+	it('reads the activity from the game name and mixes in activity prompts', () => {
+		expect(soloActivity('Mountain biking at the state park').id).toBe('bike');
+		expect(soloActivity('Coffee crawl downtown').id).toBe('food');
+		expect(soloActivity('Solo explorer').id).toBe('general');
+		const s = { ...settings(demoPlaces(center, 1.6, soloActivity('biking'))), title: 'Mountain biking' };
+		const out = soloPrompts(s);
+		expect(out).toHaveLength(8);
+		expect(out.filter((p) => p.pack === 'solo-activity').length).toBeGreaterThanOrEqual(2);
+		expect(out.some((p) => /tires|trail|ride/i.test(p.text))).toBe(true);
+		expect(soloActivity('biking').types).not.toContain('church');
+	});
+	it('never suggests religious places unless historic, or mundane ones', () => {
+		expect(suggestable(['church', 'place_of_worship'])).toBe(false);
+		expect(suggestable(['church', 'historical_landmark'])).toBe(true);
+		expect(suggestable(['gas_station'])).toBe(false);
+		expect(suggestable(['bakery', 'food'])).toBe(true);
+		expect(suggestable(['bar', 'night_club'])).toBe(true);
+	});
+	it('writes prompts that fit the kind of place', () => {
+		const park = soloPrompts(settings([{ name: 'Oak Grove', lat: 37.33, lng: -121.89, kind: 'Park', km: 0.3 }], 1))[0];
+		const cafe = soloPrompts(settings([{ name: 'Bean Bar', lat: 37.33, lng: -121.89, kind: 'Cafe', km: 0.3 }], 1))[0];
+		expect(park.text).toMatch(/view|sign|tree|picnic|living/i);
+		expect(cafe.text).toMatch(/cookbook|order|menu|bite/i);
 	});
 	it('gives parks a bigger area to count from', () => {
 		expect(placeRadiusKm('Park')).toBeGreaterThan(placeRadiusKm('Museum'));

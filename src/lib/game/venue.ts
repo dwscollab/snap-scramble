@@ -67,3 +67,34 @@ export function venuePrompts(settings: Pick<GameSettings, 'occasion' | 'destinat
 }
 
 export const isVenuePrompt = (p: GamePrompt) => p.pack === 'venue';
+
+// --- Pride pack: LGBTQ+ spots nearby (found on Google at setup) ---------------
+const prideSpotTemplates: [(n: string) => string, PromptType, Difficulty][] = [
+	[(n) => `Your crew's grand entrance at ${n}, full runway energy`, 'group', 'medium'],
+	[(n) => `${n}'s sign, with your crew serving looks under it`, 'group', 'easy'],
+	[(n) => `The best-dressed person at ${n}, crowned with a napkin tiara`, 'group', 'hard'],
+	[(n) => `Your crew's chosen-family portrait inside ${n}`, 'group', 'medium']
+];
+
+export const isSpotPrompt = (p: GamePrompt) => p.pack === 'pride-spot';
+
+/** One prompt per LGBTQ+ spot the host added (up to three), set at that place. */
+export function spotPrompts(settings: Pick<GameSettings, 'spots' | 'rating' | 'occasion' | 'packs'>, variant = 0): GamePrompt[] {
+	if (settings.rating !== '21plus' || !settings.packs.includes('pride21') || !settings.spots?.length) return [];
+	return settings.spots.slice(0, 3).map((spot, i) => {
+		const [text, type, difficulty] = prideSpotTemplates[(i + variant) % prideSpotTemplates.length];
+		return {
+			id: `pride-spot-${i}` + (variant ? `-v${variant}` : ''),
+			text: text(venueName(spot.name)),
+			rating: '21plus',
+			occasions: [settings.occasion],
+			type,
+			difficulty,
+			involvesPeople: true,
+			source: 'library',
+			pack: 'pride-spot',
+			place: { ...spot, radiusKm: spot.radiusKm || 0.3 },
+			points: tuning.points[difficulty]
+		};
+	});
+}

@@ -163,6 +163,8 @@ export interface GameSettings {
 	schedule?: WeekendSchedule | null;
 	/** Solo explorer: the area and the real places to find. */
 	explore?: ExploreArea | null;
+	/** Extra real places to visit, like LGBTQ+ spots nearby for the Pride pack. */
+	spots?: Place[] | null;
 	afterDark: boolean;
 }
 

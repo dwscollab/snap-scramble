@@ -254,7 +254,8 @@ Hard rules: under 15 words; shootable in one photo in under five minutes; clear 
 without asking (say "with permission" when people are involved); nothing illegal, dangerous or trespassing;
 road trips: nothing for the driver, mark car prompts passengers_only; prompts set at a spot along the drive must be
 shootable from a passenger seat while driving past (passengers_only true), unless they clearly say "at a stop";
-never claim facts about a real place you aren't sure of; never reward drinking more or faster.
+never claim facts about a real place you aren't sure of; never reward drinking more or faster;
+when a prompt names or points to a place, use only historic landmarks and fun local businesses, never religious places unless historic.
 Rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.
 Write for grown-ups' sense of humor in every game, even family ones: clever, cinematic, observational, with a twist
 or a constraint that makes the photo funny (for example "The most suspicious item in the fridge, presented like evidence").

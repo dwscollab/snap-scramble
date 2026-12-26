@@ -3,8 +3,8 @@
 import { library } from '$lib/content/prompts';
 import { ratingAllowed, tuning } from './config';
 import { isRoutePrompt, routePrompts, templatePrompt } from './route';
-import { isSoloPrompt, soloPrompt, soloPrompts } from './solo';
-import { isVenuePrompt, venuePrompt, venuePrompts } from './venue';
+import { soloPrompts, swapSoloPrompt } from './solo';
+import { isVenuePrompt, spotPrompts, venuePrompt, venuePrompts } from './venue';
 import type { Difficulty, GamePrompt, GameSettings, Prompt, PromptType } from './types';
 
 function shuffle<T>(arr: T[], rand: () => number): T[] {
@@ -64,6 +64,12 @@ export function buildPromptList(settings: GameSettings, rand: () => number = Mat
 		const rest = buildPromptList({ ...settings, route: null, promptCount: settings.promptCount - along.length }, rand, pool, exclude);
 		return [...rest, ...along];
 	}
+	// Pride pack: a prompt at each LGBTQ+ spot the host added.
+	const atSpots = spotPrompts(settings);
+	if (atSpots.length) {
+		const rest = buildPromptList({ ...settings, spots: null, promptCount: Math.max(1, settings.promptCount - atSpots.length) }, rand, pool, exclude);
+		return [...rest.slice(0, 2), ...atSpots, ...rest.slice(2)];
+	}
 	// Night out and party with a place picked: a few prompts set at that place.
 	const atVenue = venuePrompts(settings);
 	if (atVenue.length) {
@@ -103,14 +109,10 @@ export function swapPrompt(settings: GameSettings, current: GamePrompt[], id: st
 		if (current.some((p) => p.text === next.text)) return current;
 		return current.map((p) => (p.id === id ? next : p));
 	}
-	if (isSoloPrompt(target) && settings.explore) {
-		// same place, different wording
-		const place = settings.explore.places.find((pl) => pl.name === target.place?.name);
-		if (!place) return current;
-		const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 5;
-		const next = soloPrompt(place, settings.rating, variant);
-		if (next.text === target.text) return current;
-		return current.map((p) => (p.id === id ? next : p));
+	if ((target.pack === 'solo' || target.pack === 'solo-activity') && settings.explore) {
+		// a different place first, else new wording at the same place
+		const next = swapSoloPrompt(settings, current, target);
+		return next ? current.map((p) => (p.id === id ? next : p)) : current;
 	}
 	if (isRoutePrompt(target) && settings.route) {
 		// same spot, different wording

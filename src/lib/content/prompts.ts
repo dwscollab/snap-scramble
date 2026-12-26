@@ -35,6 +35,7 @@ export const packs: Pack[] = [
 	{ id: 'dares_stunt', name: "Stunt dares", group: 'dares', rating: 'teen', occasions: ['party', 'road_trip', 'weekend'], blurb: "Staged action shots and camera tricks, safely on the ground" },
 	{ id: 'wild21', name: "Wild card, 21+", group: 'dares', rating: '21plus', occasions: ['night_out', 'party', 'weekend'], blurb: "The craziest dares in the game, for adults who mean it", afterDark: true },
 	{ id: 'flirty', name: "Flirty dares, 18+", group: 'dares', rating: '18plus', occasions: ['night_out', 'party', 'weekend'], blurb: "Flirting, chemistry and charm, with everyone in on it", afterDark: true },
+	{ id: 'pride21', name: 'Pride night, 21+', rating: '21plus', occasions: ['night_out', 'party', 'weekend'], blurb: 'For LGBTQ+ and queer crews: drag, ballroom, chosen family and queer spots nearby', afterDark: true },
 ];
 
 type Row = [text: string, type: PromptType, difficulty: Difficulty, extra?: Partial<Prompt>];
@@ -688,6 +689,38 @@ export const library: Prompt[] = [
 		["A willing new friend's selfie with your whole crew", 'group', 'hard', PEOPLE],
 		["A teammate's best impression of being swept off their feet, literally", 'group', 'medium'],
 		["A napkin portrait of someone you just met, drawn by you", 'group', 'hard', PEOPLE]
+	]),
+	...pack('pride21', [
+		["Your crew's chosen-family portrait, posed like old royalty", 'group', 'easy', L],
+		["Your most dramatic vogue dip on the dance floor", 'creative', 'medium', L],
+		["A drag performer's tip jar, with your tip going in", 'group', 'medium', PEOPLE],
+		["Your crew as the cover of a steamy queer romance novel", 'group', 'medium', L],
+		["A pride flag out in the wild, saluted by your crew", 'find_fast', 'medium'],
+		["Two teammates slow dancing under the disco ball", 'group', 'easy', L],
+		["Matching lipstick on everyone in your crew, any gender", 'group', 'medium'],
+		["A drag name for each teammate, written on their arm", 'group', 'easy', L],
+		["Your grand coming-out entrance from an actual closet or coat room", 'creative', 'medium'],
+		["The best-dressed person in the room, crowned with a napkin tiara", 'group', 'hard', PEOPLE],
+		["Glitter somewhere glitter absolutely should not be", 'creative', 'easy', L],
+		["Your crew's filthiest pride float design, sketched on a napkin", 'object', 'medium'],
+		["A pickup line that would only work on your crew, on a coaster", 'object', 'easy', L],
+		["Your most dramatic lip-sync, caught at the big note", 'creative', 'easy', L],
+		["A local queer history plaque, mural or landmark", 'find_fast', 'hard'],
+		["A queer-owned business sign, with your crew out front", 'find_fast', 'hard'],
+		["Someone you just met teaching your crew their signature move", 'group', 'hard', PEOPLE],
+		["Your crew in a mirror selfie, absolutely serving", 'group', 'easy', L],
+		["A teammate's death drop, mid-fall, landed safely", 'creative', 'medium'],
+		["Your crew recreating a famous album cover, gloriously gayer", 'group', 'medium'],
+		["The bartender's favorite queer icon, written on a napkin", 'group', 'hard', PEOPLE],
+		["A rainbow made entirely of things in the bar", 'creative', 'hard'],
+		["Two teammates sharing one feather boa, as close as possible", 'group', 'easy', L],
+		["Your crew's most scandalous ballroom category walk", 'group', 'medium', L],
+		["A kiss on the cheek from someone you met tonight", 'group', 'hard', PEOPLE],
+		["Your filthiest drag queen catchphrase, invented and written on a mirror", 'object', 'medium'],
+		["The best fan, wig, heel or harness in the room", 'find_fast', 'medium', PEOPLE],
+		["Your crew's Pride poster: a slogan your mom would blush at", 'creative', 'medium'],
+		["A teammate in another teammate's most fabulous accessory", 'group', 'easy', L],
+		["Your crew front and center at a drag show, cheering", 'group', 'hard', PEOPLE]
 	])
 ];
 

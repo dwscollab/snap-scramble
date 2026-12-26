@@ -15,6 +15,7 @@
 	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
 	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, SoloPlace, TripRoute } from '$lib/game/types';
 	import { startFix } from '$lib/photo/location';
+	import { soloActivity } from '$lib/game/solo';
 	import { ai } from '$lib/services/ai';
 	import { backend, me } from '$lib/services/backend';
 	import { services } from '$lib/services/env';
@@ -64,8 +65,36 @@
 	});
 	const weekendIssue = $derived(occasion === 'weekend' ? scheduleProblem(schedule) : null);
 	const isWeekend = $derived(occasion === 'weekend');
+	// Pride pack: LGBTQ+ spots near the venue or your location
+	let prideSpots = $state<Place[]>([]);
+	let prideNote = $state<string | null>(null);
+	let findingPride = $state(false);
+	async function findPrideSpots() {
+		prideNote = null;
+		findingPride = true;
+		let near: { lat: number; lng: number } | null = destination ?? exploreCenter ?? null;
+		if (!near && services.geo === 'mock') near = { lat: 37.3327, lng: -121.901 };
+		if (!near) {
+			const fix = await startFix(12000);
+			near = fix ? { lat: fix.lat, lng: fix.lng } : null;
+		}
+		const found = near ? await geo.pride(near) : [];
+		findingPride = false;
+		prideSpots = found.slice(0, 3);
+		prideNote = !near ? 'Your location is off. Pick a venue above, then try again.' : found.length ? null : 'No LGBTQ+ spots turned up nearby on Google.';
+	}
 	// solo explorer: where you start, how far you'll go, and the real places found there
 	const isSolo = $derived(occasion === 'solo');
+	// what you're out to do, read from the game name ("Mountain biking at the state park")
+	const activity = $derived(soloActivity(title));
+	let lastActivity = 'general';
+	$effect(() => {
+		const id = activity.id;
+		untrack(() => {
+			if (id !== lastActivity && exploreCenter && isSolo) void findPlaces();
+			lastActivity = id;
+		});
+	});
 	let exploreCenter = $state<Place | null>(null);
 	let exploreQuery = $state('');
 	let exploreResults = $state<Place[]>([]);
@@ -104,7 +133,7 @@
 		if (!exploreCenter) return;
 		finding = true;
 		exploreNote = null;
-		explorePlaces = await geo.nearby(exploreCenter, radiusKm);
+		explorePlaces = await geo.nearby(exploreCenter, radiusKm, activity.id);
 		finding = false;
 		if (!explorePlaces.length) exploreNote = 'No places turned up here. Try a wider distance or another spot.';
 		else if (explorePlaces.length < promptCount) exploreNote = `Found ${explorePlaces.length} places. The rest of the list comes from prompts that work anywhere.`;
@@ -250,6 +279,7 @@
 		allNight: (occasion === 'night_out' || occasion === 'party') && allNight,
 		schedule: occasion === 'weekend' ? schedule : null,
 		explore: occasion === 'solo' && exploreCenter ? { center: exploreCenter, radiusKm, places: explorePlaces } : null,
+		spots: rating === '21plus' && packs.includes('pride21') && prideSpots.length ? prideSpots : null,
 		afterDark: ui.afterDark
 	});
 
@@ -262,7 +292,7 @@
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
-	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name)]));
+	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
 	$effect(() => {
 		void listKey;
 		untrack(() => {
@@ -351,6 +381,7 @@
 				<div class="field"><span>How far you'll go</span>
 					<div class="chips">{#each tuning.solo.radiusChoices as km (km)}<button class="chip" aria-pressed={radiusKm === km} onclick={() => pickRadius(km)}>{radiusLabel(km)}</button>{/each}</div>
 				</div>
+				<p class="muted small">{activity.id === 'general' ? 'Tip: put what you\'re doing in the game name, like "Mountain biking" or "Coffee crawl", and the places and prompts will fit it.' : `Planning for: ${activity.label}, from the game name.`}</p>
 				{#if exploreCenter}<p class="small">Exploring around <strong>{exploreCenter.name}</strong>{finding ? ' · finding places…' : explorePlaces.length ? ` · ${explorePlaces.length} places found` : ''}</p>{/if}
 				{#if exploreNote}<p class="notice" role="status">{exploreNote}</p>{/if}
 			{/if}
@@ -472,6 +503,16 @@
 					{/each}
 				</div>
 			</div>
+			{#if rating === '21plus' && packs.includes('pride21')}
+				<div class="field"><span>LGBTQ+ spots nearby (optional)</span>
+					<button class="btn quiet" onclick={findPrideSpots} disabled={findingPride}>{findingPride ? 'Looking…' : prideSpots.length ? 'Look again' : 'Find spots on Google'}</button>
+					{#if prideSpots.length}
+						<ul class="plain small">{#each prideSpots as sp (sp.name)}<li>{sp.name}{sp.kind ? ` · ${sp.kind}` : ''} <button class="btn small quiet" onclick={() => (prideSpots = prideSpots.filter((x) => x.name !== sp.name))} aria-label="Remove {sp.name}">Remove</button></li>{/each}</ul>
+						<p class="muted small">Each spot gets one prompt, and photos there count only when you're at the spot.</p>
+					{/if}
+					{#if prideNote}<p class="notice" role="status">{prideNote}</p>{/if}
+				</div>
+			{/if}
 			{#if dareStyles.length}
 				<div class="field"><span>Dare styles (optional)</span>
 					<div class="chips">

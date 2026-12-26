@@ -30,4 +30,17 @@ describe('prompt library', () => {
 	it('marks prompts that involve people so the app shows "Ask first"', () => {
 		for (const p of library.filter((x) => /you just met|new friend/i.test(x.text))) expect(p.involvesPeople, p.text).toBe(true);
 	});
+
+	it('has a 21+ Pride pack, and LGBTQ+ spots become prompts at each spot', async () => {
+		const { spotPrompts } = await import('$lib/game/venue');
+		expect(count('pride21')).toBeGreaterThanOrEqual(25);
+		expect(packsFor('21plus', 'night_out', true).some((p) => p.id === 'pride21')).toBe(true);
+		expect(packsFor('18plus', 'night_out', true).some((p) => p.id === 'pride21')).toBe(false);
+		for (const p of library.filter((x) => x.pack === 'pride21')) expect(p.text).not.toMatch(/with permission|stranger|chug|drink faster|most drinks/i);
+		const spots = [{ name: 'The Glitter Room', lat: 1, lng: 1, radiusKm: 0.3 }];
+		const out = spotPrompts({ spots, rating: '21plus', occasion: 'night_out', packs: ['pride21'] });
+		expect(out).toHaveLength(1);
+		expect(out[0].place?.name).toBe('The Glitter Room');
+		expect(spotPrompts({ spots, rating: '21plus', occasion: 'night_out', packs: ['bar'] })).toHaveLength(0);
+	});
 });

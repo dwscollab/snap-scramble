@@ -2,7 +2,7 @@
 // Places through SvelteKit routes (server key stays on the server).
 import { tuning } from '$lib/game/config';
 import { demoRoute } from '$lib/game/route';
-import { demoPlaces } from '$lib/game/solo';
+import { activities, demoPlaces, generalActivity } from '$lib/game/solo';
 import type { Place, SoloPlace, TripRoute } from '$lib/game/types';
 import { services } from './env';
 
@@ -25,6 +25,20 @@ export const geo = {
 		}
 	},
 
+	/** LGBTQ+ bars and queer-owned spots near a point, for the Pride pack. */
+	async pride(near: { lat: number; lng: number }): Promise<Place[]> {
+		if (services.geo === 'mock') {
+			return ['The Glitter Room (demo)', 'Chosen Family Bar (demo)', 'Rainbow Records (demo)'].map((name, i) => ({ name, lat: near.lat + 0.004 * (i + 1), lng: near.lng - 0.003 * i, radiusKm: 0.3, kind: i === 2 ? 'Store' : 'Bar' }));
+		}
+		try {
+			const res = await fetch(`/api/geo/places?q=${encodeURIComponent('LGBTQ+ bars and queer-owned businesses')}&lat=${near.lat}&lng=${near.lng}`);
+			if (!res.ok) return [];
+			return ((await res.json()) as { places: Place[] }).places.map((p) => ({ ...p, radiusKm: 0.3 }));
+		} catch {
+			return [];
+		}
+	},
+
 	async search(q: string, role: 'destination' | 'start' | 'stop' = 'destination'): Promise<Place[]> {
 		const query = q.trim();
 		if (services.geo === 'mock') {
@@ -42,13 +56,13 @@ export const geo = {
 	},
 
 	/** Solo explorer: real places near a point, each with a sourced fact where one exists. */
-	async nearby(center: { lat: number; lng: number }, radiusKm: number): Promise<SoloPlace[]> {
-		if (services.geo === 'mock') return demoPlaces(center, radiusKm);
+	async nearby(center: { lat: number; lng: number }, radiusKm: number, activity = 'general'): Promise<SoloPlace[]> {
+		if (services.geo === 'mock') return demoPlaces(center, radiusKm, activities.find((a) => a.id === activity) ?? generalActivity);
 		try {
 			const res = await fetch('/api/geo/nearby', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ lat: center.lat, lng: center.lng, radiusKm })
+				body: JSON.stringify({ lat: center.lat, lng: center.lng, radiusKm, activity })
 			});
 			if (!res.ok) return [];
 			return ((await res.json()) as { places: SoloPlace[] }).places;
