@@ -208,8 +208,8 @@
 	}
 	.by {
 		color: #7a2e22;
-		font-size: 1.25rem;
-		line-height: 1.1;
+		font-size: 0.9375rem;
+		line-height: 1.2;
 	}
 	.stamp {
 		font-weight: 500;

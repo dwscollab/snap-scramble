@@ -304,8 +304,8 @@ select {
 	font-size: 0.9375rem;
 }
 .hand {
-	font-family: Caveat, 'Comic Sans MS', cursive;
-	font-weight: 700;
+	font-family: var(--body-font);
+	font-weight: 600;
 }
 .sr-only {
 	position: absolute;

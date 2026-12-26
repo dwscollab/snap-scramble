@@ -39,8 +39,8 @@
 <main class="wrap home">
 	<header class="top">
 		{#if ui.afterDark}
-			<p class="eyebrow"><span class="dot" aria-hidden="true"></span>After Dark</p>
-			<h1>Snap <em>Scramble</em></h1>
+			<p class="eyebrow">After Dark</p>
+			<h1>Snap Scramble</h1>
 			<p class="lead">Dares, last calls and a camera. Bring the crew.</p>
 		{:else}
 			<span class="mark" aria-hidden="true"></span>
@@ -54,7 +54,7 @@
 		<form class="join" onsubmit={join}>
 			<label class={["field", { "sr-only": ui.afterDark }]} for="code"><span>Have a code?</span></label>
 			<div class="row nowrap">
-				<input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="5" placeholder={ui.afterDark ? 'CODE' : 'ABCDE'} bind:value={code} />
+				<input id="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="5" placeholder="Game code" bind:value={code} />
 				<button class="btn ghost" type="submit" disabled={code.trim().length !== 5}>Join</button>
 			</div>
 		</form>
@@ -78,19 +78,20 @@
 </main>
 
 <style>
+	/* One compact block, centered on the screen: no stretch of empty space. */
 	.home {
 		min-height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		gap: 24px;
-		padding-top: calc(56px + var(--safe-t));
+		justify-content: center;
+		gap: 32px;
+		padding-top: calc(32px + var(--safe-t));
 		padding-bottom: calc(32px + var(--safe-b));
 	}
 	.top {
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		flex: 1 0 auto;
 	}
 	.mark {
 		width: 36px;
@@ -100,21 +101,10 @@
 		margin-bottom: 4px;
 	}
 	.eyebrow {
-		display: flex;
-		align-items: center;
-		gap: 10px;
 		margin: 0;
-		font-size: 0.8125rem;
+		font-size: 0.9375rem;
 		font-weight: 600;
-		letter-spacing: 0.15em;
-		text-transform: uppercase;
 		color: var(--accent);
-	}
-	.dot {
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: var(--accent);
 	}
 	h1 {
 		/* Capped by screen width so "Scramble" never breaks, even with large text. */
@@ -122,17 +112,11 @@
 		line-height: 1.02;
 		margin: 0;
 	}
-	h1 em {
-		color: var(--accent);
-	}
 	.lead {
 		font-size: 1.0625rem;
 		max-width: 30ch;
 		color: var(--muted);
 		margin: 0;
-	}
-	:global([data-afterdark='on']) .lead {
-		font-weight: 300;
 	}
 	.actions {
 		display: flex;
@@ -152,8 +136,13 @@
 	}
 	#code {
 		text-transform: uppercase;
-		letter-spacing: 0.25em;
-		font-weight: 700;
+		letter-spacing: 0.08em;
+		font-weight: 600;
+	}
+	#code::placeholder {
+		text-transform: none;
+		letter-spacing: 0;
+		font-weight: 500;
 	}
 	.game {
 		text-decoration: none;
