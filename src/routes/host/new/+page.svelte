@@ -6,7 +6,7 @@
 	import { onMount, untrack } from 'svelte';
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import EmailSignIn from '$lib/components/EmailSignIn.svelte';
-	import { charactersFor } from '$lib/content/characters';
+	import { charactersFor, defaultCharacterFor } from '$lib/content/characters';
 	import { adultPackFor, defaultPacks, packsFor } from '$lib/content/prompts';
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
 	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
@@ -37,7 +37,9 @@
 	let timerMinutes = $state<number | null>(null);
 	let hostPlays = $state(true);
 	let judging = $state<Judging>('ai_votes');
-	let characterId = $state('ranger');
+	let characterId = $state(defaultCharacterFor('family', 'road_trip'));
+	/** Once the host picks a character, setup stops choosing one for them. */
+	let hostPicked = $state(false);
 	let allNight = $state(false);
 	let destination = $state<Place | null>(null);
 	let destQuery = $state('');
@@ -72,6 +74,7 @@
 
 	function pickOccasion(o: Occasion) {
 		occasion = o;
+		if (!hostPicked) characterId = defaultCharacterFor(rating, o);
 		packs = defaultPacks(o).filter((id) => packsFor(rating, o, ui.afterDark).some((p) => p.id === id));
 		const adultPack = adultPackFor(rating, o);
 		if (adultPack && packsFor(rating, o, ui.afterDark).some((p) => p.id === adultPack)) packs = [adultPack];
@@ -94,9 +97,10 @@
 		if (!packs.length) packs = (r === 'family' || r === 'teen' ? defaultPacks(occasion) : allowed).filter((id) => allowed.includes(id)).slice(0, 2);
 		if (!packs.length) packs = allowed.slice(0, 2);
 		// adult tiers default to their own host character (the bartender for 21+, the late-night host for 18+)
-		const own = charactersFor(r).find((c) => c.tier === r);
-		if (own && (r === '21plus' || r === '18plus')) characterId = own.id;
-		else if (!charactersFor(r).some((c) => c.id === characterId)) characterId = charactersFor(r)[0].id;
+		if (r === '21plus' || r === '18plus' || !hostPicked || !charactersFor(r).some((c) => c.id === characterId)) {
+			characterId = defaultCharacterFor(r, occasion);
+			hostPicked = false;
+		}
 	}
 	function setAllNight(on: boolean) {
 		allNight = on;
@@ -391,7 +395,7 @@
 			</div>
 			<label class="check"><input type="checkbox" bind:checked={hostPlays} /><span>I'm playing too</span></label>
 			<div class="field"><span>Host</span>
-				<div class="chips">{#each cast as c (c.id)}<button class="chip" aria-pressed={characterId === c.id} onclick={() => (characterId = c.id)}>{c.name}</button>{/each}</div>
+				<div class="chips">{#each cast as c (c.id)}<button class="chip" aria-pressed={characterId === c.id} onclick={() => ((characterId = c.id), (hostPicked = true))}>{c.name}</button>{/each}</div>
 				<p class="muted small">{cast.find((c) => c.id === characterId)?.role}</p>
 			</div>
 		</section>

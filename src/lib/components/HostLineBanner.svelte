@@ -11,7 +11,7 @@
 {#if last}
 	<div class="host" aria-live="polite">
 		<span class="avatar" aria-hidden="true">{initials}</span>
-		<p><strong>{c.name}</strong> {last.text}</p>
+		<p><strong>{c.name}</strong> {last.text.split('\n')[0]}</p>
 	</div>
 {/if}
 

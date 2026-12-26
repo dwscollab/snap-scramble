@@ -79,9 +79,18 @@ export interface Character {
 	id: string;
 	name: string;
 	tier: Rating;
+	/** Short label shown in setup. */
 	role: string;
+	/** Who they are and what makes them funny, for the AI. */
+	engine: string;
+	/** How they sound, for the AI. */
 	voice: string;
 	vocabulary: string[];
+	/** Lines in their voice that show the AI the energy (not reused word for word). */
+	examples: string[];
+	/** Occasions this host is the default for in family and teen games. */
+	bestFor: Occasion[];
+	/** Backup lines, three or more per event, so the game never waits on AI. */
 	lines: Record<HostEvent, string[]>;
 }
 

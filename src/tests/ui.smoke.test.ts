@@ -82,7 +82,7 @@ describe('screens', () => {
 		button(document.body, "I'm a passenger").click();
 		await settle(100);
 		expect(document.querySelectorAll('.prompts li').length).toBe(12);
-		expect(document.body.textContent).toContain('Ranger Juniper');
+		expect(document.body.textContent).toContain('Mile Marker Mo');
 		// open the capture sheet for the first prompt
 		(document.querySelector('.pcard') as HTMLButtonElement).click();
 		await settle();

@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { canFavorite } from '$lib/game/rules';
 import { openRoutePrompt } from '$lib/game/route';
 import { openWave, waveLine } from '$lib/game/waves';
+import { hostContext } from '$lib/game/narrator';
 import type { PresetId } from '$lib/game/types';
 import { requireMember, settle } from '$lib/server/games';
 import { hostLine } from '$lib/server/ai';
@@ -76,7 +77,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			break;
 		}
 		case 'time_warning': {
-			const text = await hostLine(s.game.characterId, s.game.rating, 'time_warning', { minutes: body.minutes });
+			const text = await hostLine(s.game.characterId, s.game.rating, 'time_warning', { ...hostContext(s), minutes: body.minutes });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'time_warning', text });
 			break;
 		}
@@ -85,7 +86,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			const res = openWave(s.game, Number(body.wave), body.host ? 'host' : 'time', now.getTime());
 			if (!res) break; // not due yet, already out, or out of order
 			await db.from('games').update({ prompts: res.prompts }).eq('id', s.game.id);
-			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { prompt: waveLine(res.opened) });
+			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { ...hostContext(s), prompt: waveLine(res.opened) });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'prompt_drop', text });
 			break;
 		}
@@ -104,7 +105,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			if (!res) break; // already open, not a route prompt, or not close enough yet
 			// Prototype: last write wins if two phones open prompts at the same moment.
 			await db.from('games').update({ prompts: res.prompts }).eq('id', s.game.id);
-			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { prompt: res.opened.text, place: res.opened.place?.name });
+			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { ...hostContext(s), prompt: res.opened.text, place: res.opened.place?.name });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'prompt_drop', text });
 			break;
 		}

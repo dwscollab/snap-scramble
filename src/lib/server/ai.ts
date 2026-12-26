@@ -71,54 +71,121 @@ export async function judgePhoto(promptText: string, imageBase64: string): Promi
 
 // --- Host character lines ----------------------------------------------------
 
-const groundRules = (tier: Rating) =>
+const groundRules = (rating: Rating) =>
 	[
-		'Never joke about anyone\'s body, looks, weight, age, race, ethnicity, religion, gender, sexuality, disability or accent. Roast the photo, the angle or the effort, never the person.',
-		tier === 'family' || tier === 'teen' ? 'Never mention alcohol, drinking, bars, dating, romance or sex.' : 'Never encourage drinking more or faster.',
-		'Never imitate or name a real celebrity, announcer, TV host or existing fictional character, and don\'t use famous catchphrases.',
-		'Never encourage driving while playing, entering private property, or photographing strangers without asking.',
+		"Never joke about anyone's body, looks, weight, age, race, ethnicity, religion, gender, sexuality, disability or accent. Roast the photo, the angle or the effort, never the person.",
+		rating === 'family' || rating === 'teen'
+			? 'Never mention alcohol, drinking, bars, dating, romance or sex, and never swear.'
+			: rating === '21plus'
+				? 'Dirty jokes and innuendo about the dares and photos are welcome. Mild swearing is fine. Never encourage drinking more or faster.'
+				: 'Filthy innuendo about the dares and photos is welcome, and swearing is fine, but no slurs. Some players may be under 21, so never mention alcohol or drinking.',
+		rating === '21plus' || rating === '18plus' ? 'Nothing sexual about a real player, and never pressure anyone to do a dare they skipped.' : '',
+		"Never imitate or name a real celebrity, announcer, TV host or existing fictional character, and don't use famous catchphrases.",
+		'Never encourage driving while playing, entering private property, or photographing strangers without asking. On road trips, talk only to passengers.',
 		'Use only the facts given. Never invent details about players or guess who is in a photo.',
 		'If someone seems stuck or upset, drop the bit and be kind.'
-	].join('\n- ');
+	]
+		.filter(Boolean)
+		.join('\n- ');
+
+/** Most words a line can have, by event. */
+const maxWords: Record<HostEvent, number> = {
+	game_start: 28,
+	prompt_drop: 20,
+	hint: 16,
+	nudge: 14,
+	photo_pass: 10,
+	photo_vote: 14,
+	photo_fail: 16,
+	time_warning: 12,
+	lead_change: 14,
+	recap: 70
+};
+
+/** What each event's line should do. */
+const eventGuide: Record<HostEvent, string> = {
+	game_start: 'Welcome everyone and kick off the hunt, in two short sentences.',
+	prompt_drop: 'Announce the new prompt so players know exactly what to shoot; keep its meaning. If a place is given, mention it.',
+	hint: 'Give a hint for this prompt: suggest a kind of place or angle where it might be found.',
+	nudge: 'Gently invite this player back in. Friendly, never guilt.',
+	photo_pass: "React to what's in the photo (from the judge's note) and give the player credit. Don't explain the verdict.",
+	photo_vote: 'Hand the call to the group. Stay neutral.',
+	photo_fail: "Say it didn't count in your own voice, with a quick tip from the judge's note. Kind, never mocking. Never read the note back.",
+	time_warning: 'Say how many minutes are left.',
+	lead_change: "Celebrate the new leader; mention the gap or time left if given. Never mock whoever fell behind.",
+	recap:
+		'Write the end-of-game recap: 4 to 6 short lines, one per line, each under 14 words. Cover the winner, the podium, the favorite photo if given, a callback to where they went, and a ride-home line if rideHome is yes.'
+};
+
+function hostSystem(characterId: string, rating: Rating, event: HostEvent, hockey: boolean): string {
+	const c = getCharacter(characterId);
+	const sports = c.id === 'announcer' ? (hockey ? 'This game is about hockey, so hockey talk is welcome.' : 'This game is not about hockey: use general sports talk, no hockey words.') : '';
+	return `You are ${c.name}, the AI host of a Snap Scramble photo scavenger hunt played on phones.
+Who you are: ${c.engine}
+How you sound: ${c.voice}
+Words you like: ${c.vocabulary.join(', ')}.
+Lines in your voice (match the energy, never reuse them word for word):
+- ${c.examples.join('\n- ')}
+${sports}
+This game is rated ${ratingLabels[rating]}. Rules:
+- ${groundRules(rating)}
+Your job now: ${eventGuide[event]}
+Write at most ${maxWords[event]} words. Use the player's nickname at most once. Don't repeat your recent lines or their jokes.
+Plain text only: no emoji, hashtags or quotation marks.`;
+}
 
 export async function hostLine(characterId: string, rating: Rating, event: HostEvent, vars: Record<string, string | number | undefined>): Promise<string> {
 	const fallback = bankLine(characterId, event, vars);
 	if (!enabled.claude) return fallback;
 	const c = getCharacter(characterId);
 	if (!ratingAllowed(c.tier, rating)) return fallback;
-	const facts = Object.entries(vars)
+	const { recent, hockey, ...rest } = vars;
+	const label: Record<string, string> = { reason: "judge's note", minutesLeft: 'minutes left in the game', gap: 'points ahead of second place' };
+	const facts = Object.entries(rest)
 		.filter(([, v]) => v !== undefined && v !== '')
-		.map(([k, v]) => `${k}: ${String(v).slice(0, 120)}`)
+		.map(([k, v]) => `${label[k] ?? k}: ${String(v).slice(0, 160)}`)
 		.join('\n');
+	const isRecap = event === 'recap';
 	try {
 		const res = await claude().messages.create(
 			{
-				model: serverEnv.lightModel,
+				model: isRecap ? serverEnv.heavyModel : serverEnv.lightModel,
 				max_tokens: 1024,
 				output_config: { effort: 'low' },
-				system: `You are ${c.name}, the host of a Snap Scramble photo hunt. ${c.voice}
-This game is rated ${ratingLabels[rating]}. Rules:
-- ${groundRules(c.tier)}
-Write one line for the event you're given, at most 22 words. Plain text only, no emoji, no quotation marks.`,
-				messages: [{ role: 'user', content: `Event: ${event}\n${facts}` }]
+				system: hostSystem(characterId, rating, event, hockey === 'yes'),
+				messages: [{ role: 'user', content: `Event: ${event}\n${facts}${recent ? `\nYour recent lines: ${String(recent).slice(0, 400)}` : ''}` }]
 			},
-			{ timeout: 6000 }
+			{ timeout: isRecap ? 12000 : 6000 }
 		);
 		if (res.stop_reason !== 'end_turn') return fallback;
-		const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
-		if (!text || text.length > 220 || failsRatingCheck(text, rating)) return fallback;
+		const text = cleanLine(res.content.map((b) => (b.type === 'text' ? b.text : '')).join(''), isRecap);
+		if (!text || wordCount(text) > maxWords[event] + 6 || failsRatingCheck(text, rating)) return fallback;
 		return text;
 	} catch {
 		return fallback;
 	}
 }
 
+const wordCount = (t: string) => t.split(/\s+/).filter(Boolean).length;
+
+/** Tidy a generated line: no wrapping quotes, one line (or up to six for the recap). */
+export function cleanLine(raw: string, multiline = false): string {
+	const lines = raw
+		.split('\n')
+		.map((l) => l.trim().replace(/^[-*•]\s*/, '').replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim())
+		.filter(Boolean);
+	return multiline ? lines.slice(0, 6).join('\n') : lines.join(' ');
+}
+
 /** Rules pass on generated text before it shows (the plan's rating re-check, simplified). */
 export function failsRatingCheck(text: string, rating: Rating): boolean {
 	const t = text.toLowerCase();
-	const adultWords = /\b(beer|wine|vodka|whiskey|tequila|shots?|drunk|booze|cocktail|bar|sex|sexy|naked|nude|hookup|date night)\b/;
-	if ((rating === 'family' || rating === 'teen') && adultWords.test(t)) return true;
-	if (/\b(chug|drink faster|another round)\b/.test(t)) return true;
+	const alcohol = /\b(beer|wine|vodka|whiskey|tequila|drunk|booze|cocktails?|bars?|tipsy|hungover|sober)\b/;
+	const adult = /\b(sex|sexy|naked|nude|hookup|horny|date night)\b/;
+	const swears = /\b(damn|hell|shit|fuck\w*|ass|bitch|crap)\b/;
+	if ((rating === 'family' || rating === 'teen') && (alcohol.test(t) || adult.test(t) || swears.test(t))) return true;
+	if (rating === '18plus' && alcohol.test(t)) return true;
+	if (/\b(chug|drink faster|another round|take a shot)\b/.test(t)) return true;
 	return false;
 }
 

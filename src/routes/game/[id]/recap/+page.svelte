@@ -68,7 +68,7 @@
 		{#if recapLines.length}
 			<section class="panel">
 				<p class="muted small">{getCharacter(game.characterId).name}</p>
-				{#each recapLines as l (l.id)}<p class="line">{l.text}</p>{/each}
+				{#each recapLines.flatMap((l) => l.text.split('\n').map((t, i) => ({ key: `${l.id}-${i}`, t }))) as r (r.key)}<p class="line">{r.t}</p>{/each}
 				{#if game.occasion === 'night_out' || game.rating === '21plus'}<p><strong>Ride home first.</strong> Book a ride or pick a driver.</p>{/if}
 			</section>
 		{/if}

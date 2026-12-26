@@ -1,7 +1,7 @@
 // Single-device backend: games live in this browser (localStorage, plus
 // IndexedDB for encrypted photos). Tabs on the same device stay in sync through
 // BroadcastChannel. Simulated "demo players" let one phone try the whole flow.
-import { narrate } from '$lib/game/narrator';
+import { hostContext, narrate } from '$lib/game/narrator';
 import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, toggleFavorite } from '$lib/game/rules';
 import type { Game, GameSnapshot, Photo, Player } from '$lib/game/types';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
@@ -301,7 +301,7 @@ export function createMockBackend(): Backend {
 			if (!s || s.game.status !== 'live') return;
 			const res = openWave(s.game, wave, how);
 			if (!res) return;
-			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { prompt: waveLine(res.opened) } });
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { ...hostContext(s), prompt: waveLine(res.opened) } });
 			await mutate(gameId, (cur) => {
 				const again = openWave(cur.game, wave, how);
 				if (!again) return;
@@ -340,7 +340,7 @@ export function createMockBackend(): Backend {
 		async timeWarning(gameId, minutes) {
 			const s = read(gameId);
 			if (!s) return;
-			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'time_warning', vars: { minutes } });
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'time_warning', vars: { ...hostContext(s), minutes } });
 			const cur = read(gameId)!;
 			cur.lines.push({ id: makeId('l_'), at: Date.now(), event: 'time_warning', text });
 			write(cur);
@@ -351,7 +351,7 @@ export function createMockBackend(): Backend {
 			if (!s || s.game.status !== 'live') return;
 			const res = openRoutePrompt(s.game, promptId, how);
 			if (!res) return;
-			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { prompt: res.opened.text, place: res.opened.place?.name } });
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { ...hostContext(s), prompt: res.opened.text, place: res.opened.place?.name } });
 			await mutate(gameId, (cur) => {
 				const again = openRoutePrompt(cur.game, promptId, how);
 				if (!again) return;
