@@ -249,7 +249,7 @@ export interface DraftResult {
 /** Library prompts the AI may rewrite: not place-set ones, not mystery spots, never the host's own. */
 const replaceable = (p: GamePrompt) => p.source === 'library' && !isRoutePrompt(p) && !p.mystery && p.pack !== 'solo' && p.pack !== 'pride-spot';
 
-export async function draftPrompts(settings: GameSettings, spareCount = 4): Promise<DraftResult> {
+export async function draftPrompts(settings: GameSettings, spareCount = 3): Promise<DraftResult> {
 	const base = buildPromptList(settings);
 	const fallback: DraftResult = { prompts: base, spares: [], source: 'library' };
 	if (!enabled.claude) return fallback;
@@ -278,7 +278,7 @@ export async function draftPrompts(settings: GameSettings, spareCount = 4): Prom
 			{
 				model,
 				max_tokens: 6000,
-				output_config: { effort: 'medium', format: jsonSchemaOutputFormat(promptSchema) },
+				output_config: { effort: 'low', format: jsonSchemaOutputFormat(promptSchema) },
 				system: `You write photo prompts for Snap Scramble, a photo scavenger hunt played on phones.
 Hard rules: under 15 words; shootable in one photo in under five minutes; clear enough to judge; originals only
 (no slogans, lyrics or characters); no real names or personal details; never require photographing strangers

@@ -23,13 +23,13 @@ const settings = { occasion: 'party', rating: 'family', packs: ['party', 'town']
 describe('AI prompt drafts', () => {
 	it('rewrite every library prompt and keep spares for swaps', async () => {
 		const { draftPrompts } = await import('./ai');
-		answers.push({ stop_reason: 'end_turn', parsed_output: { prompts: many(12) } });
+		answers.push({ stop_reason: 'end_turn', parsed_output: { prompts: many(11) } });
 		const res = await draftPrompts(settings);
 		expect(res.source).toBe('ai');
 		expect(res.prompts).toHaveLength(8);
 		expect(res.prompts.every((p) => p.source === 'ai')).toBe(true);
 		expect(res.prompts.slice(0, 2).every((p) => p.difficulty === 'easy')).toBe(true);
-		expect(res.spares).toHaveLength(4);
+		expect(res.spares).toHaveLength(3);
 	});
 	it('try the heavier model after a refusal, then say honestly when it fell back', async () => {
 		const { draftPrompts } = await import('./ai');

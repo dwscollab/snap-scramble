@@ -337,6 +337,14 @@
 		return () => clearTimeout(t);
 	});
 
+	// seconds since the AI started writing, so the wait shows it's moving
+	let draftSecs = $state(0);
+	$effect(() => {
+		if (!drafting) return;
+		draftSecs = 0;
+		const t = setInterval(() => (draftSecs += 1), 1000);
+		return () => clearInterval(t);
+	});
 	async function draftWithAi() {
 		const run = ++draftRun;
 		drafting = true;
@@ -637,9 +645,9 @@
 				<button class="btn small quiet" onclick={draftWithAi} disabled={drafting}>{drafting ? 'Writing…' : services.ai === 'server' ? 'Fresh ideas from AI' : 'Shuffle'}</button>
 			</div>
 			{#if services.ai === 'server'}
-				<p class="small muted" role="status">{drafting ? 'Writing prompts for this game…' : draftFailed ? "The AI couldn't write prompts just now, so these are from the library. Try Fresh ideas again." : draftSource === 'ai' ? 'Written for this game by AI.' : ''}</p>
+				<p class="small muted" role="status">{drafting ? `Writing ${promptCount} prompts for this game… ${draftSecs}s. The list below is a stand-in until they arrive.` : draftFailed ? "The AI couldn't write prompts just now, so these are from the library. Try Fresh ideas again." : draftSource === 'ai' ? 'Written for this game by AI.' : ''}</p>
 			{/if}
-			<ol class="plist">
+			<ol class={["plist", { waiting: drafting && draftSource === 'library' }]} aria-busy={drafting}>
 				{#each shown as p (p.id)}
 					<li>
 						<div class="pbody">
@@ -676,6 +684,10 @@
 </main>
 
 <style>
+	.plist.waiting {
+		opacity: 0.4;
+		transition: opacity 0.3s;
+	}
 	.plist {
 		margin: 0;
 		padding: 0;
