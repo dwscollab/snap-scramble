@@ -324,7 +324,6 @@
 				<section class="panel stack vote">
 					<h2>Does this count?</h2>
 					<InstantPrint src={session.url(v)} caption={session.promptText(v.promptId)} by={session.nickname(v.playerId)} width={220} sensitive={viewOf(v) === 'blur'} />
-					{#if v.judge}<p class="muted small">{v.judge.reason}</p>{/if}
 					<div class="row">
 						<button class="btn" onclick={() => act((b) => b.vote(game.id, v.id, meId!, true))}>It counts</button>
 						<button class="btn quiet" onclick={() => act((b) => b.vote(game.id, v.id, meId!, false))}>Not quite</button>
@@ -338,7 +337,7 @@
 					<InstantPrint src={session.url(h)} caption={session.promptText(h.promptId)} by={session.nickname(h.playerId)} width={220} sensitive={!!h.judge?.sensitive} />
 					{#if h.judge?.sensitive}
 						<p class="muted small">The AI judge flagged nudity, so this one is yours to judge. It stays in the game, blurred{game.rating === 'family' || game.rating === 'teen' ? ', and other players don\'t see it until you decide' : ''}.</p>
-					{:else if h.judge}<p class="muted small">{h.judge.reason}</p>{/if}
+					{/if}
 					{#if h.playerId === meId}<p class="muted small">This one is yours, so the group should decide. Pass the phone or count it generously.</p>{/if}
 					<div class="row">
 						<button class="btn" onclick={() => act((b) => b.hostRule(game.id, h.id, 'pass'))}>Counts</button>
@@ -403,7 +402,6 @@
 					{#each feed as p (p.id)}
 						<div class="feeditem">
 							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} sensitive={viewOf(p) === 'blur'} />
-							{#if p.judge && p.status !== 'judging'}<p class="reason small">{p.judge.reason}</p>{/if}
 							{#if p.placeCheck === 'out'}<p class="reason small">Taken too far from the place, so it doesn't count.</p>{/if}
 							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.judging !== 'votes'}
 								<button class="btn small quiet" onclick={() => act((b) => b.challenge(game.id, p.id, meId!))}>Challenge</button>

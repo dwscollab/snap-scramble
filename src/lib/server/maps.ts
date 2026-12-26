@@ -59,6 +59,26 @@ export async function searchPlaces(query: string): Promise<Place[]> {
 type Waypoint = { location: { latLng: { latitude: number; longitude: number } } } | { placeId: string };
 const waypoint = (p: Place): Waypoint => (p.placeId ? { placeId: p.placeId } : { location: { latLng: { latitude: p.lat, longitude: p.lng } } });
 
+/** Why Google refused a route, in words a host can act on. */
+export class RouteError extends Error {}
+
+/** Turn Google's error reply into a plain reason, and log the raw one for the Vercel logs. */
+export function routeProblem(status: number, body: unknown): string {
+	const err = (body as { error?: { message?: string; status?: string; details?: { reason?: string }[] } })?.error;
+	const msg = err?.message ?? '';
+	const reason = err?.details?.find((d) => d.reason)?.reason ?? '';
+	if (/has not been used|is disabled|SERVICE_DISABLED/i.test(msg + reason))
+		return "Google's Routes API is turned off for this Google Cloud project. Turn on \"Routes API\" in Google Cloud and try again.";
+	if (/referer|API_KEY_HTTP_REFERRER_BLOCKED|API_KEY_IP_ADDRESS_BLOCKED/i.test(msg + reason))
+		return 'The server Google key is limited to websites or addresses, which blocks the server. Set its application restriction to None and try again.';
+	if (/not authorized|API_KEY_SERVICE_BLOCKED|blocked/i.test(msg + reason))
+		return 'The server Google key isn\'t allowed to use the Routes API. Add "Routes API" to the key\'s allowed APIs and try again.';
+	if (/API key not valid|API_KEY_INVALID/i.test(msg + reason)) return "The server Google key isn't valid. Check GOOGLE_MAPS_SERVER_KEY in Vercel.";
+	if (status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(msg + (err?.status ?? ''))) return "Google's daily limit for routes was reached. Try again later.";
+	if (status === 400) return "Google couldn't find a driving route between these places. Try a different start or stop.";
+	return `Google's route service answered with an error (${status}).`;
+}
+
 export async function computeRoute(start: Place, destination: Place, stops: Place[]): Promise<{ path: [number, number][]; distanceKm: number; durationMin: number } | null> {
 	if (!enabled.google) return null;
 	const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
@@ -76,11 +96,15 @@ export async function computeRoute(start: Place, destination: Place, stops: Plac
 			polylineQuality: 'OVERVIEW'
 		})
 	});
-	if (!res.ok) return null;
+	if (!res.ok) {
+		const body = await res.json().catch(() => null);
+		console.error('Routes API error', res.status, JSON.stringify(body)?.slice(0, 600));
+		throw new RouteError(routeProblem(res.status, body));
+	}
 	const data = (await res.json()) as { routes?: { distanceMeters?: number; duration?: string; polyline?: { encodedPolyline?: string } }[] };
 	const r = data.routes?.[0];
 	const line = r?.polyline?.encodedPolyline;
-	if (!r || !line) return null;
+	if (!r || !line) throw new RouteError("Google couldn't find a driving route between these places. Try a different start or stop.");
 	const path = thinPath(decodePolyline(line), 300);
 	return {
 		path,

@@ -141,7 +141,7 @@
 		const planned = await geo.route($state.snapshot(start), $state.snapshot(destination), $state.snapshot(stops));
 		planning = false;
 		route = planned;
-		if (!planned) routeNote = 'The route couldn\'t be planned right now. The hunt still works with car classics and prompts where you\'re headed.';
+		if (!planned) routeNote = `The route couldn't be planned. ${geo.routeError ?? 'Try again in a minute.'} The hunt still works with car classics and prompts where you're headed.`;
 		else if (!planned.spots.length) routeNote = 'No towns or landmarks turned up along this drive, so the prompts stay car classics and destination ones.';
 	}
 	function removeSpot(name: string) {

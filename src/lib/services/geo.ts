@@ -40,8 +40,12 @@ export const geo = {
 		}
 	},
 
-	/** Plan the drive: the road plus towns and landmarks along it. Null if it couldn't be planned. */
+	/** Why the last route couldn't be planned, when the server said. */
+	routeError: null as string | null,
+
+	/** Plan the drive: the road plus towns and landmarks along it. Null if it couldn't be planned (see routeError). */
 	async route(start: Place, destination: Place, stops: Place[]): Promise<TripRoute | null> {
+		this.routeError = null;
 		if (services.geo === 'mock') return demoRoute(start, destination, stops);
 		try {
 			const res = await fetch('/api/geo/route', {
@@ -49,7 +53,10 @@ export const geo = {
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ start, destination, stops })
 			});
-			if (!res.ok) return null;
+			if (!res.ok) {
+				this.routeError = ((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? null;
+				return null;
+			}
 			return ((await res.json()) as { route: TripRoute }).route;
 		} catch {
 			return null;

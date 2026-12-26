@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { planTrip } from '$lib/server/maps';
+import { planTrip, RouteError } from '$lib/server/maps';
 import type { Place } from '$lib/game/types';
 import type { RequestHandler } from './$types';
 
@@ -16,7 +16,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const body = (await request.json()) as { start?: unknown; destination?: unknown; stops?: unknown[] };
 	if (!okPlace(body.start) || !okPlace(body.destination)) error(400, 'Pick a start and a destination');
 	const stops = (Array.isArray(body.stops) ? body.stops : []).filter(okPlace).slice(0, 3);
-	const route = await planTrip(body.start, body.destination, stops);
-	if (!route) error(502, 'The route service did not answer');
+	let route;
+	try {
+		route = await planTrip(body.start, body.destination, stops);
+	} catch (e) {
+		if (e instanceof RouteError) error(502, e.message);
+		console.error('route planning failed', e);
+		error(502, "The route service didn't answer. Try again in a minute.");
+	}
+	if (!route) error(503, "Google Maps isn't set up on this site, so drives can't be planned yet.");
 	return json({ route });
 };
