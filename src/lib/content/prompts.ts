@@ -19,11 +19,11 @@ export const packs: Pack[] = [
 	{ id: 'car', name: 'Car ride classics', rating: 'family', occasions: ['road_trip'], blurb: 'Signs, plates-free spotting and back-seat silliness' },
 	{ id: 'hockey', name: 'Hockey night', rating: 'family', occasions: ['road_trip', 'party'], blurb: 'Rink, arena and game-day prompts' },
 	{ id: 'stops', name: 'Rest stops and diners', rating: 'family', occasions: ['road_trip'], blurb: 'For every time the car stops' },
-	{ id: 'town', name: 'Around town', rating: 'family', occasions: ['road_trip', 'party', 'night_out', 'weekend'], blurb: 'Streets, shops and sidewalks' },
-	{ id: 'nature', name: 'Park and nature', rating: 'family', occasions: ['road_trip', 'party', 'weekend'], blurb: 'Trees, sky and critters' },
+	{ id: 'town', name: 'Around town', rating: 'family', occasions: ['road_trip', 'party', 'night_out', 'weekend', 'solo'], blurb: 'Streets, shops and sidewalks' },
+	{ id: 'nature', name: 'Park and nature', rating: 'family', occasions: ['road_trip', 'party', 'weekend', 'solo'], blurb: 'Trees, sky and critters' },
 	{ id: 'holiday', name: 'Holiday lights', rating: 'family', occasions: ['road_trip', 'party', 'night_out', 'weekend'], blurb: 'Winter sparkle, inflatables and decorations' },
 	{ id: 'party', name: 'Party at home', rating: 'family', occasions: ['party'], blurb: 'Birthday and get-together classics' },
-	{ id: 'explorer', name: 'City explorer', rating: 'teen', occasions: ['party', 'night_out', 'road_trip', 'weekend'], blurb: 'A little bolder, a little farther' },
+	{ id: 'explorer', name: 'City explorer', rating: 'teen', occasions: ['party', 'night_out', 'road_trip', 'weekend', 'solo'], blurb: 'A little bolder, a little farther' },
 	{ id: 'dares', name: 'Mild dares', rating: 'teen', occasions: ['party', 'night_out', 'weekend'], blurb: 'Silly, never mean' },
 	{ id: 'bar', name: 'Last call', rating: '21plus', occasions: ['night_out', 'weekend'], blurb: 'Raunchy bar dares, filthy jokes and drinking-game chaos', afterDark: true },
 	{ id: 'houseparty', name: 'House party, 21+', rating: '21plus', occasions: ['party'], blurb: 'Behind closed doors: strip-down dares, body shots and party games', afterDark: true },
@@ -319,5 +319,6 @@ export function defaultPacks(occasion: Occasion): string[] {
 	if (occasion === 'party') return ['party', 'holiday', 'town'];
 	if (occasion === 'night_out') return ['town', 'holiday'];
 	if (occasion === 'weekend') return ['weekend', 'town'];
+	if (occasion === 'solo') return ['town', 'nature'];
 	return ['town'];
 }

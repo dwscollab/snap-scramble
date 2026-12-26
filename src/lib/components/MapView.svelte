@@ -10,6 +10,7 @@
 		photos,
 		destination = null,
 		route = null,
+		targets = [],
 		sensitiveFor = () => false,
 		urlFor,
 		captionFor,
@@ -20,6 +21,8 @@
 		destination?: Place | null;
 		/** Road trips: the planned drive, drawn under the pins, with its towns and landmarks. */
 		route?: TripRoute | null;
+		/** Solo explorer: places to find, drawn as rings (filled once found). */
+		targets?: { name: string; lat: number; lng: number; found: boolean }[];
 		/** Photos shown blurred until tapped. */
 		sensitiveFor?: (p: Photo) => boolean;
 		urlFor: (p: Photo) => string;
@@ -36,7 +39,7 @@
 	let box = $state<HTMLDivElement>();
 	let width = $state(360);
 	const road = $derived(route?.path.map(([lat, lng]) => ({ lat, lng })) ?? []);
-	const pts = $derived([...pinned.map((p) => ({ lat: p.location!.lat, lng: p.location!.lng })), ...(destination ? [destination] : []), ...road]);
+	const pts = $derived([...pinned.map((p) => ({ lat: p.location!.lat, lng: p.location!.lng })), ...(destination ? [destination] : []), ...road, ...targets]);
 	const bounds = $derived.by(() => {
 		if (!pts.length) return null;
 		let minLat = Math.min(...pts.map((p) => p.lat));
@@ -125,6 +128,13 @@
 			b.extend(p.location!);
 		}
 		if (destination) b.extend(destination);
+		for (const t of targets) {
+			const el = document.createElement('div');
+			const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2e55f0';
+			el.style.cssText = `width:16px;height:16px;border-radius:50%;border:3px solid ${accent};background:${t.found ? accent : '#fff'};box-shadow:0 1px 4px rgba(0,0,0,.35)`;
+			gMarkers.push(new google.maps.marker.AdvancedMarkerElement({ map: gMap, position: t, content: el, title: `${t.name}${t.found ? ' (found)' : ''}` }));
+			b.extend(t);
+		}
 		gRoad?.setMap(null);
 		gRoad = null;
 		if (road.length > 1) {
@@ -141,7 +151,7 @@
 	{:else}
 		<div class="drawn" bind:this={box} role="region" aria-label="Map of photos">
 			{#if bounds}
-				<svg width={width} height={height} viewBox="0 0 {width} {height}" aria-label="Drawn map with {pinned.length} photo pins{road.length > 1 ? ' along the planned drive' : ''}">
+				<svg width={width} height={height} viewBox="0 0 {width} {height}" aria-label="Drawn map with {pinned.length} photo pins{road.length > 1 ? ' along the planned drive' : ''}{targets.length ? ` and ${targets.length} places to find` : ''}">
 					<defs>
 						<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
 							<path d="M28 0H0V28" fill="none" stroke="currentColor" stroke-opacity="0.12" />
@@ -164,6 +174,10 @@
 							<text y="30" text-anchor="middle" font-size="12" fill="currentColor">{destination.name.slice(0, 32)}</text>
 						</g>
 					{/if}
+					{#each targets as t (t.name)}
+						{const c = $derived(xy(t.lat, t.lng))}
+						<circle cx={c.x} cy={c.y} r="8" fill={t.found ? 'var(--accent)' : 'var(--card)'} stroke="var(--accent)" stroke-width="3"><title>{t.name}{t.found ? ' (found)' : ''}</title></circle>
+					{/each}
 					{#each pinned as p, i (p.id)}
 						{const c = $derived(xy(p.location!.lat, p.location!.lng))}
 						<g class="pin" transform="translate({c.x},{c.y})" role="button" tabindex="0" aria-label="{i + 1}: {captionFor(p)} by {byFor(p)}" onclick={() => (selected = p)} onkeydown={(e) => e.key === 'Enter' && (selected = p)}>

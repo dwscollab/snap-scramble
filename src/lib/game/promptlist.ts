@@ -3,6 +3,7 @@
 import { library } from '$lib/content/prompts';
 import { ratingAllowed, tuning } from './config';
 import { isRoutePrompt, routePrompts, templatePrompt } from './route';
+import { isSoloPrompt, soloPrompt, soloPrompts } from './solo';
 import { isVenuePrompt, venuePrompt, venuePrompts } from './venue';
 import type { Difficulty, GamePrompt, GameSettings, Prompt, PromptType } from './types';
 
@@ -52,6 +53,12 @@ function spreadTypes(list: Prompt[]): Prompt[] {
 export function buildPromptList(settings: GameSettings, rand: () => number = Math.random, pool: Prompt[] = library, exclude: string[] = []): GamePrompt[] {
 	// Road trips with a planned route: some prompts are set at towns and landmarks
 	// along the drive (they open as you get close); the rest come from the library.
+	// Solo explorer: one prompt per real place nearby; the library tops up if there are too few.
+	const places = soloPrompts(settings);
+	if (places.length) {
+		const rest = places.length < settings.promptCount ? buildPromptList({ ...settings, explore: null, promptCount: settings.promptCount - places.length }, rand, pool, exclude) : [];
+		return [...places, ...rest];
+	}
 	const along = routePrompts(settings);
 	if (along.length) {
 		const rest = buildPromptList({ ...settings, route: null, promptCount: settings.promptCount - along.length }, rand, pool, exclude);
@@ -94,6 +101,15 @@ export function swapPrompt(settings: GameSettings, current: GamePrompt[], id: st
 		const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 5;
 		const next = venuePrompt(settings, i, variant);
 		if (current.some((p) => p.text === next.text)) return current;
+		return current.map((p) => (p.id === id ? next : p));
+	}
+	if (isSoloPrompt(target) && settings.explore) {
+		// same place, different wording
+		const place = settings.explore.places.find((pl) => pl.name === target.place?.name);
+		if (!place) return current;
+		const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 5;
+		const next = soloPrompt(place, settings.rating, variant);
+		if (next.text === target.text) return current;
 		return current.map((p) => (p.id === id ? next : p));
 	}
 	if (isRoutePrompt(target) && settings.route) {

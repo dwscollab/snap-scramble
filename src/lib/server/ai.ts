@@ -108,7 +108,7 @@ const eventGuide: Record<HostEvent, string> = {
 	prompt_drop: 'Announce the new prompt so players know exactly what to shoot; keep its meaning. If a place is given, mention it.',
 	hint: 'Give a hint for this prompt: suggest a kind of place or angle where it might be found.',
 	nudge: 'Gently invite this player back in. Friendly, never guilt.',
-	photo_pass: "React to what's in the photo (from the judge's note) and give the player credit. Don't explain the verdict.",
+	photo_pass: "React to what's in the photo (from the judge's note) and give the player credit. Don't explain the verdict. If a fact about the place is given, share it in your own short words and name its source (for example \"says Wikipedia\"); never add facts of your own.",
 	photo_vote: 'Hand the call to the group. Stay neutral.',
 	photo_fail: "Say it didn't count in your own voice, with a quick tip from the judge's note. Kind, never mocking. Never read the note back.",
 	time_warning: 'Say how many minutes are left.',
@@ -117,7 +117,7 @@ const eventGuide: Record<HostEvent, string> = {
 		'Write the end-of-game recap: 4 to 6 short lines, one per line, each under 14 words. Cover the winner, the podium, the favorite photo if given, a callback to where they went, and a ride-home line if rideHome is yes.'
 };
 
-function hostSystem(characterId: string, rating: Rating, event: HostEvent, hockey: boolean): string {
+function hostSystem(characterId: string, rating: Rating, event: HostEvent, hockey: boolean, hasFact = false): string {
 	const c = getCharacter(characterId);
 	const sports = c.id === 'announcer' ? (hockey ? 'This game is about hockey, so hockey talk is welcome.' : 'This game is not about hockey: use general sports talk, no hockey words.') : '';
 	return `You are ${c.name}, the AI host of a Snap Scramble photo scavenger hunt played on phones.
@@ -130,7 +130,7 @@ ${sports}
 This game is rated ${ratingLabels[rating]}. Rules:
 - ${groundRules(rating)}
 Your job now: ${eventGuide[event]}
-Write at most ${maxWords[event]} words. Use the player's nickname at most once. Don't repeat your recent lines or their jokes.
+Write at most ${event === 'photo_pass' && hasFact ? 32 : maxWords[event]} words. Use the player's nickname at most once. Don't repeat your recent lines or their jokes.
 Plain text only: no emoji, hashtags or quotation marks.`;
 }
 
@@ -140,7 +140,7 @@ export async function hostLine(characterId: string, rating: Rating, event: HostE
 	const c = getCharacter(characterId);
 	if (!ratingAllowed(c.tier, rating)) return fallback;
 	const { recent, hockey, ...rest } = vars;
-	const label: Record<string, string> = { reason: "judge's note", minutesLeft: 'minutes left in the game', gap: 'points ahead of second place' };
+	const label: Record<string, string> = { reason: "judge's note", minutesLeft: 'minutes left in the game', gap: 'points ahead of second place', fact: 'fact about the place', factSource: 'source of the fact' };
 	const facts = Object.entries(rest)
 		.filter(([, v]) => v !== undefined && v !== '')
 		.map(([k, v]) => `${label[k] ?? k}: ${String(v).slice(0, 160)}`)
@@ -152,14 +152,15 @@ export async function hostLine(characterId: string, rating: Rating, event: HostE
 				model: isRecap ? serverEnv.heavyModel : serverEnv.lightModel,
 				max_tokens: 1024,
 				output_config: { effort: 'low' },
-				system: hostSystem(characterId, rating, event, hockey === 'yes'),
+				system: hostSystem(characterId, rating, event, hockey === 'yes', !!rest.fact),
 				messages: [{ role: 'user', content: `Event: ${event}\n${facts}${recent ? `\nYour recent lines: ${String(recent).slice(0, 400)}` : ''}` }]
 			},
 			{ timeout: isRecap ? 12000 : 6000 }
 		);
 		if (res.stop_reason !== 'end_turn') return fallback;
 		const text = cleanLine(res.content.map((b) => (b.type === 'text' ? b.text : '')).join(''), isRecap);
-		if (!text || wordCount(text) > maxWords[event] + 6 || failsRatingCheck(text, rating)) return fallback;
+		const limit = event === 'photo_pass' && rest.fact ? 32 : maxWords[event];
+		if (!text || wordCount(text) > limit + 6 || failsRatingCheck(text, rating)) return fallback;
 		return text;
 	} catch {
 		return fallback;

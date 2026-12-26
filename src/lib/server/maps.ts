@@ -2,7 +2,8 @@
 // server). Called only through SvelteKit routes so the key never reaches a phone.
 import { tuning } from '$lib/game/config';
 import { decodePolyline, encodePolyline, pathLengthKm, pickSpots, pointAlong, thinPath, type SpotCandidate } from '$lib/game/route';
-import type { Place, TripRoute } from '$lib/game/types';
+import { kmBetween } from '$lib/game/solo';
+import type { Place, PlaceFact, SoloPlace, TripRoute } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
 
 export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
@@ -167,4 +168,97 @@ export async function planTrip(start: Place, destination: Place, stops: Place[])
 	const [landmarks, towns] = await Promise.all([landmarksAlong(drive.path).catch(() => []), townsAlong(drive.path).catch(() => [])]);
 	const spots = pickSpots(drive.path, [...landmarks, ...towns], tuning.routeSpotsMax, [start, destination]);
 	return { start, stops, ...drive, spots, source: 'google' };
+}
+
+// --- Solo explorer: real places nearby, with sourced facts ---------------------
+// One Places Nearby Search per game setup, plus a Wikipedia lookup for places
+// Google has no description for. Facts are quoted from those sources, never written by AI.
+
+const NEARBY_TYPES = ['tourist_attraction', 'museum', 'park', 'art_gallery', 'historical_landmark', 'library', 'church', 'performing_arts_theater', 'city_hall', 'zoo', 'aquarium'];
+const NEARBY_FALLBACK_TYPES = ['tourist_attraction', 'museum', 'park'];
+
+type NearbyPlace = { id: string; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; editorialSummary?: { text: string } };
+
+async function nearbySearch(lat: number, lng: number, radiusKm: number, types: string[]): Promise<{ ok: boolean; status: number; places: NearbyPlace[] }> {
+	const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'X-Goog-Api-Key': serverEnv.googleServerKey,
+			'X-Goog-FieldMask': 'places.id,places.displayName,places.location,places.primaryTypeDisplayName,places.editorialSummary'
+		},
+		body: JSON.stringify({
+			includedTypes: types,
+			maxResultCount: 20,
+			rankPreference: 'POPULARITY',
+			locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(50000, Math.round(radiusKm * 1000)) } }
+		})
+	});
+	if (!res.ok) {
+		console.error('Places nearby search failed', res.status, await res.text().catch(() => ''));
+		return { ok: false, status: res.status, places: [] };
+	}
+	const data = (await res.json()) as { places?: NearbyPlace[] };
+	return { ok: true, status: 200, places: data.places ?? [] };
+}
+
+/** Real places within radiusKm, most popular first, each with a fact where a source has one. */
+export async function nearbyPlaces(lat: number, lng: number, radiusKm: number, want = 10): Promise<SoloPlace[]> {
+	if (!enabled.google) return [];
+	let found = await nearbySearch(lat, lng, radiusKm, NEARBY_TYPES);
+	if (!found.ok && found.status === 400) found = await nearbySearch(lat, lng, radiusKm, NEARBY_FALLBACK_TYPES);
+	const seen = new Set<string>();
+	const places: SoloPlace[] = [];
+	for (const p of found.places) {
+		const name = p.displayName?.text?.trim();
+		if (!name || !p.location || seen.has(name.toLowerCase())) continue;
+		seen.add(name.toLowerCase());
+		const at = { lat: p.location.latitude, lng: p.location.longitude };
+		const summary = p.editorialSummary?.text?.trim();
+		places.push({ name, ...at, placeId: p.id, kind: p.primaryTypeDisplayName?.text, km: Math.round(kmBetween({ lat, lng }, at) * 100) / 100, fact: summary ? { text: firstSentence(summary), source: 'Google' } : null });
+		if (places.length >= want + 4) break;
+	}
+	// Wikipedia facts for places Google has no description for (a few lookups at most).
+	await Promise.all(places.filter((p) => !p.fact).slice(0, 8).map(async (p) => (p.fact = await wikipediaFact(p))));
+	return places;
+}
+
+/** The first sentence of a text, at most about 220 characters. */
+export function firstSentence(text: string): string {
+	const clean = text.replace(/\s+/g, ' ').trim();
+	const m = clean.match(/^(.{20,220}?[.!?])(\s|$)/);
+	if (m) return m[1];
+	return clean.length > 220 ? clean.slice(0, 217).replace(/\s+\S*$/, '') + '…' : clean;
+}
+
+/** Do a place name and a Wikipedia article title name the same thing? */
+export function sameName(place: string, title: string): boolean {
+	const words = (s: string) => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['the', 'and', 'park', 'museum', 'church', 'library'].includes(w));
+	const a = words(place);
+	const b = new Set(words(title));
+	if (!a.length || !b.size) return place.toLowerCase().trim() === title.toLowerCase().trim();
+	const shared = a.filter((w) => b.has(w)).length;
+	return shared >= Math.min(2, a.length);
+}
+
+const WIKI_HEADERS = { 'user-agent': 'SnapScramble/0.1 (photo scavenger hunt prototype)' };
+
+/** A Wikipedia article within 300 m whose title matches the place, summarized to one sentence. */
+async function wikipediaFact(p: SoloPlace): Promise<PlaceFact | null> {
+	try {
+		const geo = new URL('https://en.wikipedia.org/w/api.php');
+		geo.search = new URLSearchParams({ action: 'query', list: 'geosearch', gscoord: `${p.lat}|${p.lng}`, gsradius: '300', gslimit: '8', format: 'json', origin: '*' }).toString();
+		const res = await fetch(geo, { headers: WIKI_HEADERS, signal: AbortSignal.timeout(4000) });
+		if (!res.ok) return null;
+		const hits = ((await res.json()) as { query?: { geosearch?: { title: string }[] } }).query?.geosearch ?? [];
+		const hit = hits.find((h) => sameName(p.name, h.title));
+		if (!hit) return null;
+		const sum = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, '_'))}`, { headers: WIKI_HEADERS, signal: AbortSignal.timeout(4000) });
+		if (!sum.ok) return null;
+		const data = (await sum.json()) as { extract?: string; type?: string; content_urls?: { mobile?: { page?: string } } };
+		if (!data.extract || data.type === 'disambiguation') return null;
+		return { text: firstSentence(data.extract), source: 'Wikipedia', url: data.content_urls?.mobile?.page };
+	} catch {
+		return null;
+	}
 }

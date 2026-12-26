@@ -42,6 +42,7 @@ function recapFacts(s: GameSnapshot): Vars {
 		photos: s.photos.length,
 		favorite: favPhoto ? `${promptText(favPhoto.promptId) ?? 'a photo'} by ${s.players.find((p) => p.id === favPhoto.playerId)?.nickname ?? 'someone'}` : undefined,
 		mappedPhotos: s.photos.filter((p) => p.location).length || undefined,
+		found: s.game.occasion === 'solo' ? `${new Set(s.photos.filter((p) => p.status === 'pass').map((p) => p.promptId)).size} of ${s.game.prompts.length} places` : undefined,
 		rideHome: s.game.occasion === 'night_out' || s.game.rating === '21plus' || s.game.rating === '18plus' ? 'yes' : undefined
 	};
 }
@@ -71,7 +72,8 @@ export function narrate(before: GameSnapshot | null, after: GameSnapshot): Narra
 	for (const p of after.photos) {
 		const was = prev.get(p.id);
 		if (was === p.status) continue;
-		const vars = { nickname: nick(p.playerId), prompt: promptText(p.promptId), reason: p.judge?.reason };
+		const gp = after.game.prompts.find((x) => x.id === p.promptId);
+		const vars = { nickname: nick(p.playerId), prompt: promptText(p.promptId), reason: p.judge?.reason, fact: p.status === 'pass' && gp?.fact && gp.fact.source !== 'Demo' ? gp.fact.text : undefined, factSource: p.status === 'pass' && gp?.fact && gp.fact.source !== 'Demo' ? gp.fact.source : undefined };
 		if (p.status === 'pass') out.push({ event: 'photo_pass', vars });
 		else if (p.status === 'voting' && was !== 'voting') out.push({ event: 'photo_vote', vars });
 		else if (p.status === 'fail') out.push({ event: 'photo_fail', vars });

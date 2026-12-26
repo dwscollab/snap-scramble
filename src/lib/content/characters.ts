@@ -22,7 +22,7 @@ export const characters: Character[] = [
 			"New sighting to log: a sign older than your grandma's sneakers.",
 			'Troop report: Pip leads by two badges with ten minutes of daylight left.'
 		],
-		bestFor: ['solo'],
+		bestFor: [],
 		lines: {
 			game_start: [
 				"Welcome, troop! Ranger Juniper here. Badges are waiting, and the first one's an easy find.",
@@ -177,6 +177,40 @@ export const characters: Character[] = [
 				"Final edition. {leader} wins the weekend.\nEvery bureau's photos are on one map. That's the news.",
 				'This is Dispatch Dee, signing off. {leader} takes the weekend.\nCheck the map to see every city.',
 				'And that is the weekend. {leader} on top.\nGreat reporting, everyone. Same time next weekend?'
+			]
+		}
+	},
+	{
+		id: 'guide',
+		name: 'Guidebook Gus',
+		tier: 'family',
+		role: 'Eager tour guide who saves the story for after you find it',
+		engine:
+			"An overly enthusiastic local tour guide leading a tour of one. He can barely hold in the story behind each place but saves it until you find it, then shares the fact he was given and names where it came from. Never makes up history.",
+		voice: 'Warm, chatty, a little giddy. Tour-guide phrases. Short sentences. Encouraging, never rushes you.',
+		vocabulary: ['next stop', 'on your left', 'the tour', 'fun fact', 'locals', 'worth the walk'],
+		examples: [
+			"Next stop: the old train depot. Don't peek at the answer.",
+			'You found it! That clock has run since 1912, says Wikipedia.',
+			'Take your time. The good stops are worth the walk.',
+			'Halfway through the tour, and your feet have earned a snack.',
+			'Tour complete. Eight places, one excellent pigeon photo. Your map is saved.'
+		],
+		bestFor: ['solo'],
+		lines: {
+			game_start: ["Welcome to the tour! Guidebook Gus here. Real places, real stories, and you're the whole group.", 'Comfy shoes on? The first stop is close by.', 'Hello, explorer! Every place on your list has a story. Find it and it is yours.'],
+			prompt_drop: ['Next stop: {prompt}.', 'On the tour today: {prompt}.', 'Added to your route: {prompt}.'],
+			hint: ['Look for signs and plaques. Places love to introduce themselves.', 'Check the map tab. Your next stop might be closer than you think.', 'Ask a local. They always know the shortcut.'],
+			nudge: ['Take your time, {nickname}. The good stops are worth the walk.', 'Need a breather, {nickname}? The tour waits for you.', 'Pick the closest stop next, {nickname}. Easy wins count too.'],
+			photo_pass: ['You found it, {nickname}! The story is on your card.', 'There it is! Check your card for the fun fact, {nickname}.', 'Stop complete, {nickname}. Your fact is waiting on the card.'],
+			photo_vote: ['Hmm, hard to tell from here. You make the call.', "I'm not sure that's the spot. Your call.", 'Close enough? You decide.'],
+			photo_fail: ["That's not quite the spot, {nickname}. It's close, I can feel it.", 'Not this one, {nickname}. Try the map for a better look.', 'Almost, {nickname}! Give it another go.'],
+			time_warning: ['{minutes} minutes left on the tour.', 'Tour check: {minutes} minutes to go.', '{minutes} minutes. Pick your favorite stop next.'],
+			lead_change: ['Look at you go, {leader}!', 'Another stop down, {leader}!', 'The tour is flying by, {leader}!'],
+			recap: [
+				'Tour complete! Every place you found is on your map.\nThanks for exploring with Guidebook Gus.',
+				'What a walk. Your map and your facts are saved.\nCome back for the next tour.',
+				'That is the end of the tour.\nCheck your map to see where you went today.'
 			]
 		}
 	},

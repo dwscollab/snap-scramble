@@ -2,7 +2,8 @@
 // Places through SvelteKit routes (server key stays on the server).
 import { tuning } from '$lib/game/config';
 import { demoRoute } from '$lib/game/route';
-import type { Place, TripRoute } from '$lib/game/types';
+import { demoPlaces } from '$lib/game/solo';
+import type { Place, SoloPlace, TripRoute } from '$lib/game/types';
 import { services } from './env';
 
 export const demoDestination: Place = { name: 'Hockey arena (demo)', lat: 37.3327, lng: -121.901, radiusKm: tuning.destinationRadiusKm };
@@ -35,6 +36,22 @@ export const geo = {
 			const res = await fetch(`/api/geo/places?q=${encodeURIComponent(query)}`);
 			if (!res.ok) return [];
 			return ((await res.json()) as { places: Place[] }).places;
+		} catch {
+			return [];
+		}
+	},
+
+	/** Solo explorer: real places near a point, each with a sourced fact where one exists. */
+	async nearby(center: { lat: number; lng: number }, radiusKm: number): Promise<SoloPlace[]> {
+		if (services.geo === 'mock') return demoPlaces(center, radiusKm);
+		try {
+			const res = await fetch('/api/geo/nearby', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ lat: center.lat, lng: center.lng, radiusKm })
+			});
+			if (!res.ok) return [];
+			return ((await res.json()) as { places: SoloPlace[] }).places;
 		} catch {
 			return [];
 		}

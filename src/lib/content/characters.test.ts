@@ -7,10 +7,10 @@ const alcohol = /\b(beer|wine|vodka|whiskey|tequila|drunk|booze|cocktails?|bars?
 const swears = /\b(damn|hell|shit|fuck\w*|ass|bitch|crap)\b/i;
 
 describe('host characters', () => {
-	it('has eight hosts with unique ids and names', () => {
-		expect(characters).toHaveLength(8);
-		expect(new Set(characters.map((c) => c.id)).size).toBe(8);
-		expect(new Set(characters.map((c) => c.name)).size).toBe(8);
+	it('has nine hosts with unique ids and names', () => {
+		expect(characters).toHaveLength(9);
+		expect(new Set(characters.map((c) => c.id)).size).toBe(9);
+		expect(new Set(characters.map((c) => c.name)).size).toBe(9);
 	});
 
 	it('gives every host an engine, examples and three backup lines per event', () => {
@@ -46,7 +46,8 @@ describe('host characters', () => {
 		expect(defaultCharacterFor('21plus', 'night_out')).toBe('bartender');
 		expect(defaultCharacterFor('18plus', 'party')).toBe('latenight');
 		expect(defaultCharacterFor('family', 'weekend')).toBe('dispatch');
-		expect(charactersFor('family').map((c) => c.id)).toEqual(['ranger', 'robot', 'party', 'dj', 'dispatch']);
+		expect(defaultCharacterFor('family', 'solo')).toBe('guide');
+		expect(charactersFor('family').map((c) => c.id)).toEqual(['ranger', 'robot', 'party', 'dj', 'dispatch', 'guide']);
 	});
 
 	it('fills backup lines without leaving blanks', () => {

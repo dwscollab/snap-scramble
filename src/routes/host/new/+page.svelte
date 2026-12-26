@@ -13,7 +13,8 @@
 	import { makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
 	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
-	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, TripRoute } from '$lib/game/types';
+	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, SoloPlace, TripRoute } from '$lib/game/types';
+	import { startFix } from '$lib/photo/location';
 	import { ai } from '$lib/services/ai';
 	import { backend, me } from '$lib/services/backend';
 	import { services } from '$lib/services/env';
@@ -63,6 +64,55 @@
 	});
 	const weekendIssue = $derived(occasion === 'weekend' ? scheduleProblem(schedule) : null);
 	const isWeekend = $derived(occasion === 'weekend');
+	// solo explorer: where you start, how far you'll go, and the real places found there
+	const isSolo = $derived(occasion === 'solo');
+	let exploreCenter = $state<Place | null>(null);
+	let exploreQuery = $state('');
+	let exploreResults = $state<Place[]>([]);
+	let radiusKm = $state(tuning.solo.radiusChoices[0]);
+	let explorePlaces = $state<SoloPlace[]>([]);
+	let finding = $state(false);
+	let exploreNote = $state<string | null>(null);
+	const radiusLabel = (km: number) => (km < 2 ? 'About 1 mile' : km < 5 ? 'About 2 miles' : 'About 5 miles, driving');
+	async function useMyLocation() {
+		exploreNote = null;
+		if (services.geo === 'mock') {
+			exploreCenter = { name: 'Your location (demo)', lat: 37.3327, lng: -121.901, radiusKm: 1 };
+		} else {
+			finding = true;
+			const fix = await startFix(12000);
+			finding = false;
+			if (!fix) {
+				exploreNote = 'Your location is off or unavailable. Search for a place instead.';
+				return;
+			}
+			exploreCenter = { name: (await geo.reverse(fix.lat, fix.lng)) ?? 'Your location', lat: fix.lat, lng: fix.lng, radiusKm: 1 };
+		}
+		await findPlaces();
+	}
+	async function searchExplore(e: SubmitEvent) {
+		e.preventDefault();
+		exploreResults = await geo.search(exploreQuery);
+		if (exploreResults.length === 1) await pickExplore(exploreResults[0]);
+	}
+	async function pickExplore(p: Place) {
+		exploreCenter = p;
+		exploreResults = [];
+		await findPlaces();
+	}
+	async function findPlaces() {
+		if (!exploreCenter) return;
+		finding = true;
+		exploreNote = null;
+		explorePlaces = await geo.nearby(exploreCenter, radiusKm);
+		finding = false;
+		if (!explorePlaces.length) exploreNote = 'No places turned up here. Try a wider distance or another spot.';
+		else if (explorePlaces.length < promptCount) exploreNote = `Found ${explorePlaces.length} places. The rest of the list comes from prompts that work anywhere.`;
+	}
+	function pickRadius(km: number) {
+		radiusKm = km;
+		if (exploreCenter) void findPlaces();
+	}
 	let destination = $state<Place | null>(null);
 	let destQuery = $state('');
 	let destResults = $state<Place[]>([]);
@@ -86,7 +136,7 @@
 		});
 	});
 
-	const ratings = $derived<Rating[]>(ui.afterDark ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
+	const ratings = $derived<Rating[]>(ui.afterDark && occasion !== 'solo' ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
 	const availablePacks = $derived(packsFor(rating, occasion, ui.afterDark));
 	const cast = $derived(charactersFor(rating));
 	const adult = $derived(rating === '18plus' || rating === '21plus');
@@ -101,6 +151,11 @@
 		const adultPack = adultPackFor(rating, o);
 		if (adultPack && packsFor(rating, o, ui.afterDark).some((p) => p.id === adultPack)) packs = [adultPack];
 		if (o === 'night_out') promptCount = 8;
+		if (o === 'solo') {
+			promptCount = tuning.solo.placeCounts[1];
+			timerMinutes = null;
+			if (rating === '21plus' || rating === '18plus') pickRating('family');
+		}
 		if (o === 'weekend') {
 			promptCount = perBatch * tuning.weekend.batches;
 			timerMinutes = null;
@@ -185,13 +240,14 @@
 		packs,
 		promptCount,
 		timerMinutes,
-		hostPlays,
-		judging,
+		hostPlays: occasion === 'solo' ? true : hostPlays,
+		judging: occasion === 'solo' ? 'ai_only' : judging,
 		characterId,
 		destination,
 		route: occasion === 'road_trip' ? route : null,
 		allNight: (occasion === 'night_out' || occasion === 'party') && allNight,
 		schedule: occasion === 'weekend' ? schedule : null,
+		explore: occasion === 'solo' && exploreCenter ? { center: exploreCenter, radiusKm, places: explorePlaces } : null,
 		afterDark: ui.afterDark
 	});
 
@@ -204,7 +260,7 @@
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
-	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null]));
+	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name)]));
 	$effect(() => {
 		void listKey;
 		untrack(() => {
@@ -277,6 +333,25 @@
 				{/each}
 			</div>
 			<label class="field"><span>Game name</span><input type="text" maxlength="60" placeholder={settings.title} bind:value={title} /></label>
+			{#if isSolo}
+				<div class="field"><span>Where</span>
+					<button class="btn quiet" onclick={useMyLocation} disabled={finding}>{finding && !exploreCenter ? 'Finding you…' : 'Use my location'}</button>
+				</div>
+				<form class="searchrow" onsubmit={searchExplore}>
+					<label class="field"><span>Or search a city or neighborhood</span>
+						<input type="search" placeholder="Where you're visiting" bind:value={exploreQuery} />
+					</label>
+					<button class="btn small quiet" type="submit">Search</button>
+				</form>
+				{#if exploreResults.length > 1}
+					<div class="chips">{#each exploreResults as d (d.placeId ?? d.name)}<button class="chip" onclick={() => pickExplore(d)}>{d.name}</button>{/each}</div>
+				{/if}
+				<div class="field"><span>How far you'll go</span>
+					<div class="chips">{#each tuning.solo.radiusChoices as km (km)}<button class="chip" aria-pressed={radiusKm === km} onclick={() => pickRadius(km)}>{radiusLabel(km)}</button>{/each}</div>
+				</div>
+				{#if exploreCenter}<p class="small">Exploring around <strong>{exploreCenter.name}</strong>{finding ? ' · finding places…' : explorePlaces.length ? ` · ${explorePlaces.length} places found` : ''}</p>{/if}
+				{#if exploreNote}<p class="notice" role="status">{exploreNote}</p>{/if}
+			{/if}
 			{#if occasion === 'road_trip'}
 				<form class="searchrow" onsubmit={(e) => searchPlace(e, 'start')}>
 					<label class="field"><span>Start</span>
@@ -413,8 +488,8 @@
 					<div class="chips">{#each tuning.weekend.perBatch as n (n)}<button class="chip" aria-pressed={perBatch === n} onclick={() => ((perBatch = n), (promptCount = n * tuning.weekend.batches))}>{n}</button>{/each}</div>
 				</div>
 			{:else}
-			<div class="field"><span>Prompts</span>
-				<div class="chips">{#each allNight ? tuning.allNight.promptCounts : tuning.promptCounts as n (n)}<button class="chip" aria-pressed={promptCount === n} onclick={() => (promptCount = n)}>{n}</button>{/each}</div>
+			<div class="field"><span>{isSolo ? 'Places' : 'Prompts'}</span>
+				<div class="chips">{#each isSolo ? tuning.solo.placeCounts : allNight ? tuning.allNight.promptCounts : tuning.promptCounts as n (n)}<button class="chip" aria-pressed={promptCount === n} onclick={() => (promptCount = n)}>{n}</button>{/each}</div>
 			</div>
 			<div class="field"><span>Timer</span>
 				{#if allNight}
@@ -424,6 +499,9 @@
 				{/if}
 			</div>
 			{/if}
+			{#if isSolo}
+				<p class="muted small">The AI checks each photo. When it isn't sure, you decide.</p>
+			{:else}
 			<div class="field"><span>Judging</span>
 				<div class="chips">
 					<button class="chip" aria-pressed={judging === 'ai_votes'} onclick={() => (judging = 'ai_votes')}>AI, then vote</button>
@@ -432,6 +510,7 @@
 				</div>
 			</div>
 			<label class="check"><input type="checkbox" bind:checked={hostPlays} /><span>I'm playing too</span></label>
+			{/if}
 			<div class="field"><span>Host</span>
 				<div class="chips">{#each cast as c (c.id)}<button class="chip" aria-pressed={characterId === c.id} onclick={() => ((characterId = c.id), (hostPicked = true))}>{c.name}</button>{/each}</div>
 				<p class="muted small">{cast.find((c) => c.id === characterId)?.role}</p>

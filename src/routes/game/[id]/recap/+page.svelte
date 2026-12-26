@@ -37,6 +37,7 @@
 	const topPhoto = $derived(passed.length ? [...passed].sort((a, b) => favCount(b.id) - favCount(a.id))[0] : null);
 	const recapLines = $derived(s ? s.lines.filter((l) => l.event === 'recap') : []);
 	const podium = $derived(session.scores.slice(0, 3));
+	const foundPlaces = $derived(game && s ? game.prompts.filter((p) => s.photos.some((ph) => ph.promptId === p.id && ph.status === 'pass')) : []);
 	const tilt = (id: string) => ((id.charCodeAt(id.length - 1) % 9) - 4) * 1.5;
 	const minutes = $derived(game?.startedAt && game?.endedAt ? Math.round((game.endedAt - game.startedAt) / 60000) : null);
 </script>
@@ -52,6 +53,20 @@
 {:else}
 	<main class="wrap stack">
 		<p class="muted small">{game.title}{minutes ? ` · ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : ''} · {passed.length} photos</p>
+		{#if game.occasion === 'solo'}
+			<h1>Tour complete</h1>
+			<p class="lead">You found {foundPlaces.length} of {game.prompts.length} places.</p>
+			{#if foundPlaces.some((p) => p.fact)}
+				<section class="panel stack">
+					<h2>What you learned</h2>
+					<ul class="plain stack tight">
+						{#each foundPlaces.filter((p) => p.fact) as p (p.id)}
+							<li><strong>{p.place?.name ?? p.text}</strong> {p.fact!.text} <span class="muted small">{#if p.fact!.url}<a href={p.fact!.url} target="_blank" rel="noopener">{p.fact!.source}</a>{:else}{p.fact!.source}{/if}</span></li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		{:else}
 		<h1>{podium[0] ? `${podium[0].nickname} wins!` : 'Hunt complete'}</h1>
 
 		<section class="podium">
@@ -64,6 +79,7 @@
 				</div>
 			{/each}
 		</section>
+		{/if}
 
 		{#if recapLines.length}
 			<section class="panel">
@@ -93,8 +109,8 @@
 		</section>
 
 		<section class="stack">
-			<h2>{game.occasion === 'weekend' ? 'Where everyone was' : 'Where you went'}</h2>
-			<MapView photos={passed} sensitiveFor={blurFor} destination={game.destination} route={game.route} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
+			<h2>{game.occasion === 'weekend' ? 'Where everyone was' : game.occasion === 'solo' ? 'Your map' : 'Where you went'}</h2>
+			<MapView photos={passed} sensitiveFor={blurFor} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: p.place!.name, lat: p.place!.lat, lng: p.place!.lng, found: foundPlaces.some((f) => f.id === p.id) })) : []} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
 		</section>
 
 		<a class="btn block" href={resolve('/')}>Play again</a>

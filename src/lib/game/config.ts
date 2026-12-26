@@ -32,6 +32,8 @@ export const tuning = {
 	allNight: { firstWave: 6, waveSize: 4, waveMinutes: 30, lastCallMultiplier: 2, promptCounts: [16, 24, 32] },
 	/** Weekend apart: batches over Friday to Sunday; the last batch counts double. */
 	weekend: { batches: 3, perBatch: [5, 6, 8], lastMultiplier: 2, saturdayHour: 9, sundayHour: 9, endHour: 21 },
+	/** Solo explorer: how far you'll go (km), how many places, and how close a photo must be. */
+	solo: { radiusChoices: [1.6, 3.2, 8], placeCounts: [6, 8, 10], placeRadiusKm: 0.4, parkRadiusKm: 0.8 },
 	/** Signed-in hosts stay signed in on their phone this long, then sign in again. */
 	signInDays: 30
 };
@@ -77,5 +79,5 @@ export const occasions: OccasionInfo[] = [
 	{ id: 'party', label: 'Party or family day', blurb: 'Same list for everyone, optional timer', available: true, theme: 'party' },
 	{ id: 'night_out', label: 'Night out', blurb: 'Fewer prompts, more talking. Adult packs need After Dark', available: true, theme: 'night' },
 	{ id: 'weekend', label: 'Weekend apart', blurb: 'Friends in different cities, three batches over the weekend, one shared map', available: true, theme: 'party' },
-	{ id: 'solo', label: 'Solo explorer', blurb: 'Learn about a new place. Coming later', available: false, theme: 'road' }
+	{ id: 'solo', label: 'Solo explorer', blurb: 'Real places near you, each with a short fact once you find it', available: true, theme: 'road' }
 ];

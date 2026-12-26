@@ -73,6 +73,8 @@ export interface GamePrompt extends Omit<Prompt, 'location'> {
 	wave?: number;
 	/** The last wave of an all-night game: double points. */
 	lastCall?: boolean;
+	/** Solo explorer: a sourced fact about the place, shown once you find it. */
+	fact?: PlaceFact | null;
 }
 
 export interface Character {
@@ -106,6 +108,33 @@ export type HostEvent =
 	| 'lead_change'
 	| 'recap';
 
+/** A sourced fact about a place, shown once you find it. Never written by AI. */
+export interface PlaceFact {
+	text: string;
+	source: 'Google' | 'Wikipedia' | 'Demo';
+	url?: string;
+}
+
+/** Solo explorer: a real place near you, found through Google Places. */
+export interface SoloPlace {
+	name: string;
+	lat: number;
+	lng: number;
+	placeId?: string;
+	/** Google's place type, like "Park" or "Museum". */
+	kind?: string;
+	/** Straight-line distance from where you start, in km. */
+	km: number;
+	fact?: PlaceFact | null;
+}
+
+/** Solo explorer: where you start, how far you'll go and the places found there. */
+export interface ExploreArea {
+	center: Place;
+	radiusKm: number;
+	places: SoloPlace[];
+}
+
 export interface WeekendSchedule {
 	/** When batches 2, 3, ... open (epoch ms), in order. */
 	batchAt: number[];
@@ -132,6 +161,8 @@ export interface GameSettings {
 	allNight?: boolean;
 	/** Weekend apart: when each later batch opens and when the game ends (batch 1 opens at Start). */
 	schedule?: WeekendSchedule | null;
+	/** Solo explorer: the area and the real places to find. */
+	explore?: ExploreArea | null;
 	afterDark: boolean;
 }
 

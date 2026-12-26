@@ -130,6 +130,7 @@
 	const waveSize = $derived(game && wave !== null ? game.prompts.filter((p) => p.wave === wave).length : 0);
 	const waveIsLast = $derived(!!game && wave !== null && game.prompts.some((p) => p.wave === wave && p.lastCall));
 	const waveDue = $derived(game && wave !== null ? waveDueAt(game, wave) : null);
+	const foundCount = $derived(game && meId ? game.prompts.filter((p) => photoFor(session.snapshot!, meId!, p.id)?.status === 'pass').length : 0);
 	const waveName = $derived(game && wave !== null ? batchLabel(game, wave) : null);
 	const dueText = (t: number) =>
 		t - now > 3 * 60 * 60_000 ? `opens ${new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : `in about ${Math.max(1, Math.ceil((t - now) / 60000))} min.`;
@@ -282,6 +283,12 @@
 			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]} role="timer" aria-label={left >= 3_600_000 ? `Time left about ${Math.round(left / 3_600_000)} hours` : `Time left ${Math.ceil(left / 60000)} minutes`}>{fmt(left)}</span>{/if}
 		</header>
 
+		{#if game.occasion === 'solo' && game.status !== 'lobby'}
+			<div class="progress" role="status">
+				<span><strong>{foundCount} of {game.prompts.length}</strong> found</span>
+				<span class="bar" aria-hidden="true"><span style="width: {(100 * foundCount) / Math.max(1, game.prompts.length)}%"></span></span>
+			</div>
+		{/if}
 		<HostLineBanner lines={s.lines} characterId={game.characterId} />
 		{#if alertMsg}<p class="notice" role="alert">{alertMsg} <button class="btn small quiet" onclick={() => (alertMsg = null)}>OK</button></p>{/if}
 		{#if queued}<p class="notice">{queued} {queued === 1 ? 'photo' : 'photos'} waiting for signal.</p>{/if}
@@ -361,7 +368,7 @@
 			{/if}
 
 			<nav class="tabs" aria-label="Game views">
-				{#each [['prompts', 'Prompts'], ['feed', 'Feed'], ['map', 'Map'], ['scores', 'Scores']] as [id, label] (id)}
+				{#each (game.occasion === 'solo' ? [['prompts', 'Places'], ['feed', 'Photos'], ['map', 'Map']] : [['prompts', 'Prompts'], ['feed', 'Feed'], ['map', 'Map'], ['scores', 'Scores']]) as [id, label] (id)}
 					<button aria-pressed={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
 				{/each}
 			</nav>
@@ -395,6 +402,9 @@
 										{#if st === 'pass'}<span class="tag strong">Counted</span>{:else if st === 'voting'}<span class="tag">Vote</span>{:else if st === 'judging'}<span class="tag">Judging</span>{:else if st === 'host'}<span class="tag">Host call</span>{:else if st === 'fail'}<span class="tag">Try again</span>{/if}
 									</span>
 								</button>
+								{#if st === 'pass' && p.fact}
+									<p class="fact small"><strong>Did you know?</strong> {p.fact.text} <span class="muted">{#if p.fact.url}<a href={p.fact.url} target="_blank" rel="noopener">{p.fact.source}</a>{:else}{p.fact.source}{/if}</span></p>
+								{/if}
 							</li>
 						{/each}
 					</ol>
@@ -423,7 +433,7 @@
 					{/each}
 				</div>
 			{:else if tab === 'map'}
-				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) === 'blur'} destination={game.destination} route={game.route} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
+				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) === 'blur'} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: p.place!.name, lat: p.place!.lat, lng: p.place!.lng, found: statusOf(p) === 'pass' })) : []} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
 				<table class="scores on-card">
 					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>
@@ -437,7 +447,7 @@
 
 			{#if session.isHost}
 				<div class="hostbar">
-					<button class="btn ghost block" onclick={() => act((b) => b.end(game.id))}>End the game</button>
+					<button class="btn ghost block" onclick={() => act(async (b) => { await b.end(game.id); if (game.occasion === 'solo') await b.finish(game.id); })}>{game.occasion === 'solo' ? 'Finish exploring' : 'End the game'}</button>
 				</div>
 			{/if}
 		{/if}
@@ -452,6 +462,24 @@
 	.top .title {
 		margin: 0;
 		font-size: 1.625rem;
+	}
+	.progress {
+		display: grid;
+		gap: 8px;
+	}
+	.progress .bar {
+		height: 8px;
+		border-radius: 999px;
+		background: var(--bg2);
+		overflow: hidden;
+	}
+	.progress .bar span {
+		display: block;
+		height: 100%;
+		background: var(--accent);
+	}
+	.fact {
+		margin: 8px 4px 0;
 	}
 	.clock {
 		font: 700 1.375rem var(--body-font);
@@ -501,7 +529,8 @@
 		top: calc(8px + var(--safe-t));
 		z-index: 5;
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+		grid-auto-flow: column;
 		gap: 4px;
 		/* solid, with a ring of page color so cards scroll cleanly under it */
 		background: var(--bg2);
