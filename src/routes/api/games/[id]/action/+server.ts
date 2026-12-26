@@ -5,7 +5,8 @@ import { batchLabel, openWave, waveLine } from '$lib/game/waves';
 import { hostContext } from '$lib/game/narrator';
 import type { PresetId } from '$lib/game/types';
 import { requireMember, settle } from '$lib/server/games';
-import { hostLine } from '$lib/server/ai';
+import { hostLine, reviewHostPrompts } from '$lib/server/ai';
+import { shareCandidates } from '$lib/game/community';
 import { supabaseAdmin } from '$lib/server/supabase';
 import { deletePhotoFiles } from '$lib/server/storage';
 import type { RequestHandler } from './$types';
@@ -39,9 +40,18 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		case 'end':
 			await db.from('games').update({ status: 'favorites' }).eq('id', s.game.id).in('status', ['lobby', 'live']);
 			break;
-		case 'finish':
+		case 'finish': {
 			await db.from('games').update({ status: 'ended', ended_at: now.toISOString() }).eq('id', s.game.id);
+			// Shared library: check host-written prompts a player completed, and mark the ones other hosts can use.
+			const candidates = shareCandidates(s);
+			if (candidates.length) {
+				const ok = await reviewHostPrompts(candidates.map((p) => ({ text: p.text, rating: p.rating })));
+				const verdict = new Map(candidates.map((p, i) => [p.id, ok[i]]));
+				const prompts = s.game.prompts.map((p) => (verdict.has(p.id) ? { ...p, shareable: verdict.get(p.id) } : p));
+				await db.from('games').update({ prompts }).eq('id', s.game.id);
+			}
 			break;
+		}
 		case 'vote': {
 			if (!player) error(403, 'Only players vote');
 			const photo = s.photos.find((p) => p.id === body.photoId);

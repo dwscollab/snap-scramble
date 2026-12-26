@@ -75,6 +75,8 @@ export interface GamePrompt extends Omit<Prompt, 'location'> {
 	lastCall?: boolean;
 	/** Solo explorer: a sourced fact about the place, shown once you find it. */
 	fact?: PlaceFact | null;
+	/** Host-written prompts: checked when the game ends and cleared for the shared library. */
+	shareable?: boolean;
 }
 
 export interface Character {

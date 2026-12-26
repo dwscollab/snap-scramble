@@ -2,8 +2,9 @@
 // IndexedDB for encrypted photos). Tabs on the same device stay in sync through
 // BroadcastChannel. Simulated "demo players" let one phone try the whole flow.
 import { hostContext, narrate } from '$lib/game/narrator';
+import { communityPrompts, shareCandidates } from '$lib/game/community';
 import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, toggleFavorite } from '$lib/game/rules';
-import type { Game, GameSnapshot, Photo, Player } from '$lib/game/types';
+import type { Game, GameSnapshot, Photo, Player, Prompt } from '$lib/game/types';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
 import { demoLocation } from '$lib/photo/location';
 import { isLocked, openRoutePrompt } from '$lib/game/route';
@@ -44,6 +45,20 @@ try {
 }
 
 const botNames = ['Pip (demo)', 'Juno (demo)', 'Taz (demo)', 'Moss (demo)'];
+
+/** Demo shared library: kept on this phone. */
+export function demoCommunity(): Prompt[] {
+	try {
+		return JSON.parse(store.get('snap:community') ?? '[]') as Prompt[];
+	} catch {
+		return [];
+	}
+}
+function addToDemoCommunity(s: GameSnapshot) {
+	const fresh = communityPrompts([{ occasion: s.game.occasion, rating: s.game.rating, prompts: s.game.prompts }]);
+	const all = [...fresh, ...demoCommunity().filter((p) => !fresh.some((f) => f.id === p.id))].slice(0, 200);
+	store.set('snap:community', JSON.stringify(all));
+}
 
 function read(gameId: string): GameSnapshot | null {
 	const raw = store.get(`snap:game:${gameId}`);
@@ -234,6 +249,10 @@ export function createMockBackend(): Backend {
 			await mutate(gameId, (s) => {
 				s.game.status = 'ended';
 				s.game.endedAt = Date.now();
+				// Shared library (demo: on this phone): host prompts a player completed and that pass the checks.
+				const ok = new Set(shareCandidates(s).map((p) => p.id));
+				if (ok.size) s.game.prompts = s.game.prompts.map((p) => (ok.has(p.id) ? { ...p, shareable: true } : p));
+				if (ok.size) addToDemoCommunity(s);
 			});
 		},
 

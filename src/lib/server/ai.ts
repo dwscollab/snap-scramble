@@ -4,6 +4,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { bankLine, getCharacter } from '$lib/content/characters';
+import { failsRatingCheck } from '$lib/game/ratingcheck';
+export { failsRatingCheck };
 import { ratingAllowed, ratingLabels, tuning } from '$lib/game/config';
 import { buildPromptList, personalDetailIssue, toGamePrompt } from '$lib/game/promptlist';
 import { isRoutePrompt, routePromptCount, spotPromptId, spreadPick } from '$lib/game/route';
@@ -178,17 +180,6 @@ export function cleanLine(raw: string, multiline = false): string {
 	return multiline ? lines.slice(0, 6).join('\n') : lines.join(' ');
 }
 
-/** Rules pass on generated text before it shows (the plan's rating re-check, simplified). */
-export function failsRatingCheck(text: string, rating: Rating): boolean {
-	const t = text.toLowerCase();
-	const alcohol = /\b(beer|wine|vodka|whiskey|tequila|drunk|booze|cocktails?|bars?|tipsy|hungover|sober)\b/;
-	const adult = /\b(sex|sexy|naked|nude|hookup|horny|date night)\b/;
-	const swears = /\b(damn|hell|shit|fuck\w*|ass|bitch|crap)\b/;
-	if ((rating === 'family' || rating === 'teen') && (alcohol.test(t) || adult.test(t) || swears.test(t))) return true;
-	if (rating === '18plus' && alcohol.test(t)) return true;
-	if (/\b(chug|drink faster|another round|take a shot)\b/.test(t)) return true;
-	return false;
-}
 
 // --- Prompt drafts -------------------------------------------------------------
 
@@ -339,5 +330,56 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 		return out;
 	} catch {
 		return base;
+	}
+}
+
+// --- Shared library: review host-written prompts before other hosts see them ----
+
+const reviewSchema = {
+	type: 'object',
+	properties: {
+		results: {
+			type: 'array',
+			items: {
+				type: 'object',
+				properties: { index: { type: 'integer' }, ok: { type: 'boolean' } },
+				required: ['index', 'ok'],
+				additionalProperties: false
+			}
+		}
+	},
+	required: ['results'],
+	additionalProperties: false
+} as const;
+
+/**
+ * Which host prompts can join the shared library. Approves only prompts that fit
+ * their game's rating and name nobody: no real names, nicknames, addresses,
+ * schools, workplaces or inside jokes. With AI off, nothing is shared.
+ */
+export async function reviewHostPrompts(prompts: { text: string; rating: Rating }[]): Promise<boolean[]> {
+	if (!enabled.claude || !prompts.length) return prompts.map(() => false);
+	try {
+		const res = await claude().messages.parse(
+			{
+				model: serverEnv.lightModel,
+				max_tokens: 1024,
+				output_config: { effort: 'low', format: jsonSchemaOutputFormat(reviewSchema) },
+				system: `You review photo prompts that one host wrote for a Snap Scramble photo hunt, before they are offered to other hosts.
+Approve a prompt (ok true) only if all of these hold:
+- It fits its rating: family and teen prompts have no alcohol, sex or swearing; 21plus and 18plus prompts may be raunchy, but 18plus never mentions alcohol.
+- It names or points to nobody: no real people's names or nicknames, addresses, schools, workplaces, phone numbers, handles or inside jokes about someone.
+- It follows the game rules: nothing illegal or dangerous, no photos of strangers who aren't in on it, no points for drinking more or faster, no full nudity or sex acts on camera.
+- It makes sense to someone who wasn't at that game.
+When unsure, ok is false.`,
+				messages: [{ role: 'user', content: prompts.map((p, i) => `${i}. [${p.rating}] ${p.text}`).join('\n') }]
+			},
+			{ timeout: 10000 }
+		);
+		if (res.stop_reason !== 'end_turn' || !res.parsed_output) return prompts.map(() => false);
+		const ok = new Map(res.parsed_output.results.map((r) => [r.index, r.ok]));
+		return prompts.map((_, i) => ok.get(i) === true);
+	} catch {
+		return prompts.map(() => false);
 	}
 }

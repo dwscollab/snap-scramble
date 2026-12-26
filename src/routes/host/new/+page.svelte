@@ -7,13 +7,13 @@
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import EmailSignIn from '$lib/components/EmailSignIn.svelte';
 	import { charactersFor, defaultCharacterFor } from '$lib/content/characters';
-	import { adultPackFor, defaultPacks, packsFor } from '$lib/content/prompts';
+	import { adultPackFor, defaultPacks, library, packsFor } from '$lib/content/prompts';
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
 	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
 	import { makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
 	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
-	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, SoloPlace, TripRoute } from '$lib/game/types';
+	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Prompt, Rating, SoloPlace, TripRoute } from '$lib/game/types';
 	import { startFix } from '$lib/photo/location';
 	import { soloActivity } from '$lib/game/solo';
 	import { ai } from '$lib/services/ai';
@@ -167,7 +167,14 @@
 
 	const ratings = $derived<Rating[]>(ui.afterDark && occasion !== 'solo' ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
 	const availablePacks = $derived(packsFor(rating, occasion, ui.afterDark));
-	const themePacks = $derived(availablePacks.filter((p) => p.group !== 'dares'));
+	// the shared library: prompts other hosts wrote, offered once there are some for this rating
+	let community = $state.raw<Prompt[]>([]);
+	$effect(() => {
+		const r = rating;
+		void ai.communityPrompts(r).then((list) => (community = list));
+	});
+	const pool = $derived([...library, ...community]);
+	const themePacks = $derived(availablePacks.filter((p) => p.group !== 'dares' && (p.id !== 'community' || community.length > 0)));
 	const dareStyles = $derived(availablePacks.filter((p) => p.group === 'dares'));
 	const cast = $derived(charactersFor(rating));
 	const adult = $derived(rating === '18plus' || rating === '21plus');
@@ -292,11 +299,11 @@
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
-	const listKey = $derived(JSON.stringify([occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
+	const listKey = $derived(JSON.stringify([community.length, occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
 	$effect(() => {
 		void listKey;
 		untrack(() => {
-			prompts = buildPromptList($state.snapshot(settings) as GameSettings);
+			prompts = buildPromptList($state.snapshot(settings) as GameSettings, Math.random, pool);
 			draftSource = 'library';
 		});
 	});
@@ -309,7 +316,7 @@
 		drafting = false;
 	}
 	function swap(id: string) {
-		prompts = swapPrompt(settings, prompts, id);
+		prompts = swapPrompt(settings, prompts, id, Math.random, pool);
 	}
 	function remove(id: string) {
 		prompts = prompts.filter((p) => p.id !== id);
@@ -499,7 +506,7 @@
 			<div class="field"><span>Prompt packs</span>
 				<div class="chips">
 					{#each themePacks as p (p.id)}
-						<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} aria-describedby="pack-{p.id}">{p.name}<span class="sr-only" id="pack-{p.id}">{p.blurb}</span></button>
+						<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} aria-describedby="pack-{p.id}">{p.name}{p.id === 'community' ? ` (${community.length})` : ''}<span class="sr-only" id="pack-{p.id}">{p.blurb}</span></button>
 					{/each}
 				</div>
 			</div>

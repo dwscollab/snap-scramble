@@ -2,9 +2,9 @@
 // and library prompt lists. Server: SvelteKit routes that call Claude, each with
 // the same fallback so a game never waits on AI.
 import { bankLine } from '$lib/content/characters';
-import { tuning } from '$lib/game/config';
+import { ratingAllowed, tuning } from '$lib/game/config';
 import { buildPromptList } from '$lib/game/promptlist';
-import type { GamePrompt, GameSettings, HostEvent, Rating, Verdict } from '$lib/game/types';
+import type { GamePrompt, GameSettings, HostEvent, Prompt, Rating, Verdict } from '$lib/game/types';
 import { services } from './env';
 
 export interface JudgeInput {
@@ -70,6 +70,21 @@ export const ai = {
 			return res.text?.trim() || fallback;
 		} catch {
 			return fallback;
+		}
+	},
+
+	/** The shared library: prompts other hosts wrote that passed review. */
+	async communityPrompts(rating: Rating): Promise<Prompt[]> {
+		if (services.backend === 'mock') {
+			const { demoCommunity } = await import('./mock-backend');
+			return demoCommunity().filter((p) => ratingAllowed(p.rating, rating));
+		}
+		try {
+			const res = await fetch(`/api/prompts/community?rating=${rating}`);
+			if (!res.ok) return [];
+			return ((await res.json()) as { prompts: Prompt[] }).prompts;
+		} catch {
+			return [];
 		}
 	},
 

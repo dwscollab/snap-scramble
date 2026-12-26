@@ -17,6 +17,7 @@ export interface Pack {
 }
 
 export const packs: Pack[] = [
+	{ id: 'community', name: 'From other hosts', rating: 'family', occasions: ['party', 'road_trip', 'night_out', 'weekend', 'solo'], blurb: 'Prompts other hosts wrote that players finished and that passed review' },
 	{ id: 'weekend', name: 'Weekend apart', rating: 'family', occasions: ['weekend'], blurb: 'Fair in any city: compare notes across towns' },
 	{ id: 'car', name: 'Car ride classics', rating: 'family', occasions: ['road_trip'], blurb: 'Signs, plates-free spotting and back-seat silliness' },
 	{ id: 'hockey', name: 'Hockey night', rating: 'family', occasions: ['road_trip', 'party'], blurb: 'Rink, arena and game-day prompts' },
