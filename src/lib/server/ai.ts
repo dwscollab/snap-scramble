@@ -244,6 +244,8 @@ export interface DraftResult {
 	/** Extra AI prompts, used first when the host swaps one out. */
 	spares: GamePrompt[];
 	source: 'ai' | 'library';
+	/** Why it fell back to the library, when it did. */
+	reason?: 'declined' | 'cut_off' | 'error' | 'no_usable';
 }
 
 /** Library prompts the AI may rewrite: not place-set ones, not mystery spots, never the host's own. */
@@ -274,10 +276,14 @@ export async function draftPrompts(settings: GameSettings, spareCount = 3): Prom
 	const events = await nearbyEvents(settings);
 	const eventList = events.map((e) => `- ${e.name}${e.kind ? ` (${e.kind})` : ''}${e.venue ? ` at ${e.venue}` : ''}${e.when ? `, ${e.when}` : ''}`).join('\n');
 	try {
-		const ask = (model: string) => claude().messages.parse(
+		// A list is quick work: no thinking on the light model (thinking tokens count against
+		// max_tokens and slow the answer). The heavier model can't turn thinking off, so it runs at low effort.
+		const ask = (model: string, light: boolean) => claude().messages.parse(
 			{
 				model,
-				max_tokens: 6000,
+				max_tokens: 12000,
+				// only Haiku can turn thinking off at this effort; Sonnet and Opus 5.6 reject it
+				...(light && /haiku/i.test(model) ? { thinking: { type: 'disabled' as const } } : {}),
 				output_config: { effort: 'low', format: jsonSchemaOutputFormat(promptSchema) },
 				system: `You write photo prompts for Snap Scramble, a photo scavenger hunt played on phones.
 Hard rules: under 15 words; shootable in one photo in under five minutes; clear enough to judge; originals only
@@ -317,17 +323,18 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 					}
 				]
 			},
-			{ timeout: 25000 }
+			{ timeout: 28000 }
 		);
-		let res = await ask(serverEnv.lightModel);
+		const started = Date.now();
+		let res = await ask(serverEnv.lightModel, true);
 		if (res.stop_reason !== 'end_turn' || !res.parsed_output) {
 			// a refusal or a cut-off answer: try once more on the heavier model before falling back to the library
-			console.warn('Prompt draft fell short on the light model', res.stop_reason);
-			res = await ask(serverEnv.heavyModel);
+			console.warn('Prompt draft fell short on the light model', { stop: res.stop_reason, ms: Date.now() - started, occasion: settings.occasion, rating: settings.rating });
+			res = await ask(serverEnv.heavyModel, false);
 		}
 		if (res.stop_reason !== 'end_turn' || !res.parsed_output) {
-			console.error('Prompt draft failed, using library prompts', res.stop_reason);
-			return fallback;
+			console.error('Prompt draft failed, using library prompts', { stop: res.stop_reason, ms: Date.now() - started, occasion: settings.occasion, rating: settings.rating });
+			return { ...fallback, reason: res.stop_reason === 'refusal' ? 'declined' : 'cut_off' };
 		}
 		const fresh: GamePrompt[] = [];
 		const seen = new Set(base.map((p) => p.text.toLowerCase()));
@@ -385,7 +392,10 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 			fresh.push(toGamePrompt(prompt, settings));
 		}
 		const placeWritten = base.some((p) => p.source === 'ai');
-		if (!fresh.length) return placeWritten ? { prompts: base, spares: [], source: 'ai' } : fallback;
+		if (!fresh.length) {
+			console.error('Prompt draft had no usable prompts', { got: res.parsed_output.prompts.length, occasion: settings.occasion, rating: settings.rating });
+			return placeWritten ? { prompts: base, spares: [], source: 'ai' } : { ...fallback, reason: 'no_usable' };
+		}
 		// every library slot gets an AI prompt: same difficulty where possible, easy ones first so everyone scores early
 		const out = [...base];
 		const pool = [...fresh];
@@ -401,7 +411,7 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 		return { prompts: out, spares: pool, source: 'ai' };
 	} catch (err) {
 		console.error('Prompt draft error, using library prompts', err instanceof Error ? err.message : err);
-		return fallback;
+		return { ...fallback, reason: 'error' };
 	}
 }
 

@@ -323,6 +323,8 @@
 	const listKey = $derived(JSON.stringify([community.length, occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
 	let spares = $state<GamePrompt[]>([]);
 	let draftFailed = $state(false);
+	let draftWhy = $state<string | undefined>(undefined);
+	const whyText: Record<string, string> = { declined: 'it turned this list down', cut_off: 'its answer got cut off', error: 'the AI service returned an error', no_usable: 'none of its prompts passed the checks', slow: 'it took too long', signin: 'you need to sign in again', server: 'the server had a problem', network: 'the connection dropped', empty: 'it sent back nothing' };
 	let draftRun = 0;
 	$effect(() => {
 		void listKey;
@@ -358,6 +360,7 @@
 		}
 		if (res.source !== 'ai') {
 			draftFailed = true;
+			draftWhy = res.reason;
 			return; // keep the list the host is looking at
 		}
 		// keep any prompts the host wrote themselves
@@ -645,7 +648,7 @@
 				<button class="btn small quiet" onclick={draftWithAi} disabled={drafting}>{drafting ? 'Writing…' : services.ai === 'server' ? 'Fresh ideas from AI' : 'Shuffle'}</button>
 			</div>
 			{#if services.ai === 'server'}
-				<p class="small muted" role="status">{drafting ? `Writing ${promptCount} prompts for this game… ${draftSecs}s. The list below is a stand-in until they arrive.` : draftFailed ? "The AI couldn't write prompts just now, so these are from the library. Try Fresh ideas again." : draftSource === 'ai' ? 'Written for this game by AI.' : ''}</p>
+				<p class="small muted" role="status">{drafting ? `Writing ${promptCount} prompts for this game… ${draftSecs}s. The list below is a stand-in until they arrive.` : draftFailed ? `The AI couldn't write prompts just now${draftWhy && whyText[draftWhy] ? ` (${whyText[draftWhy]})` : ''}, so these are from the library. Try Fresh ideas again.` : draftSource === 'ai' ? 'Written for this game by AI.' : ''}</p>
 			{/if}
 			<ol class={["plist", { waiting: drafting && draftSource === 'library' }]} aria-busy={drafting}>
 				{#each shown as p (p.id)}
