@@ -311,7 +311,7 @@
 		afterDark: ui.afterDark
 	});
 
-	// --- prompt list: library list updates as settings change; AI is a button ---
+	// --- prompt list: a library list right away, then AI rewrites it once the settings settle ---
 	let prompts = $state<GamePrompt[]>([]);
 	let draftSource = $state<'library' | 'ai'>('library');
 	let drafting = $state(false);
@@ -321,22 +321,53 @@
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
 	const listKey = $derived(JSON.stringify([community.length, occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
+	let spares = $state<GamePrompt[]>([]);
+	let draftFailed = $state(false);
+	let draftRun = 0;
 	$effect(() => {
 		void listKey;
 		untrack(() => {
 			prompts = buildPromptList($state.snapshot(settings) as GameSettings, Math.random, pool);
 			draftSource = 'library';
+			spares = [];
 		});
+		// with AI on, rewrite the list once the host stops changing settings for a moment
+		if (services.ai !== 'server') return;
+		const t = setTimeout(() => void draftWithAi(), 1500);
+		return () => clearTimeout(t);
 	});
 
 	async function draftWithAi() {
+		const run = ++draftRun;
 		drafting = true;
+		draftFailed = false;
 		const res = await ai.draftPrompts($state.snapshot(settings) as GameSettings);
-		prompts = res.prompts;
-		draftSource = res.source;
+		if (run !== draftRun) return; // settings changed while it was writing
 		drafting = false;
+		if (services.ai !== 'server') {
+			prompts = res.prompts; // demo: a fresh shuffle from the library
+			return;
+		}
+		if (res.source !== 'ai') {
+			draftFailed = true;
+			return; // keep the list the host is looking at
+		}
+		// keep any prompts the host wrote themselves
+		const mine = prompts.filter((p) => p.source === 'host' && !res.prompts.some((r) => r.id === p.id));
+		prompts = [...res.prompts, ...mine];
+		spares = res.spares;
+		draftSource = 'ai';
 	}
 	function swap(id: string) {
+		const target = prompts.find((p) => p.id === id);
+		// an AI spare first (same difficulty where possible), for prompts that aren't tied to a place
+		if (target && !target.place && target.source !== 'host' && spares.length) {
+			const i = Math.max(0, spares.findIndex((s) => s.difficulty === target.difficulty));
+			const next = spares[i];
+			spares = spares.filter((_, k) => k !== i);
+			prompts = prompts.map((p) => (p.id === id ? next : p));
+			return;
+		}
 		prompts = swapPrompt(settings, prompts, id, Math.random, pool);
 	}
 	function remove(id: string) {
@@ -603,8 +634,11 @@
 		<section class="panel stack">
 			<div class="spread">
 				<h2>Prompts ({prompts.length})</h2>
-				<button class="btn small quiet" onclick={draftWithAi} disabled={drafting}>{drafting ? 'Drafting…' : services.ai === 'server' ? 'Fresh ideas from AI' : 'Shuffle'}</button>
+				<button class="btn small quiet" onclick={draftWithAi} disabled={drafting}>{drafting ? 'Writing…' : services.ai === 'server' ? 'Fresh ideas from AI' : 'Shuffle'}</button>
 			</div>
+			{#if services.ai === 'server'}
+				<p class="small muted" role="status">{drafting ? 'Writing prompts for this game…' : draftFailed ? "The AI couldn't write prompts just now, so these are from the library. Try Fresh ideas again." : draftSource === 'ai' ? 'Written for this game by AI.' : ''}</p>
+			{/if}
 			<ol class="plist">
 				{#each shown as p (p.id)}
 					<li>

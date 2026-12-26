@@ -88,15 +88,16 @@ export const ai = {
 		}
 	},
 
-	async draftPrompts(settings: GameSettings): Promise<{ prompts: GamePrompt[]; source: 'library' | 'ai' }> {
+	/** A full list written by AI, plus spare AI prompts for swaps. `source` says what really happened. */
+	async draftPrompts(settings: GameSettings): Promise<{ prompts: GamePrompt[]; spares: GamePrompt[]; source: 'library' | 'ai' }> {
 		const library = buildPromptList(settings);
-		if (services.ai === 'mock') return { prompts: library, source: 'library' };
+		if (services.ai === 'mock') return { prompts: library, spares: [], source: 'library' };
 		try {
-			const res = await post<{ prompts: GamePrompt[] }>('/api/ai/prompts', { settings }, 20000);
-			if (Array.isArray(res.prompts) && res.prompts.length) return { prompts: res.prompts, source: 'ai' };
+			const res = await post<{ prompts: GamePrompt[]; spares?: GamePrompt[]; source?: 'library' | 'ai' }>('/api/ai/prompts', { settings }, 45000);
+			if (Array.isArray(res.prompts) && res.prompts.length) return { prompts: res.prompts, spares: res.spares ?? [], source: res.source === 'ai' ? 'ai' : 'library' };
 		} catch {
 			/* fall back to the library */
 		}
-		return { prompts: library, source: 'library' };
+		return { prompts: library, spares: [], source: 'library' };
 	}
 };

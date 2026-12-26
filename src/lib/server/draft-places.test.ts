@@ -22,10 +22,11 @@ describe('AI prompts for real places', () => {
 			{ name: 'Old Mill', lat: 37.31, lng: -121.9, kind: 'Historical landmark', km: 0.6 },
 			{ name: 'Rose Garden', lat: 37.32, lng: -121.9, kind: 'Park', km: 0.9 }
 		];
-		const out = await draftPrompts({ occasion: 'solo', rating: 'family', packs: ['town'], promptCount: 3, title: 'Afternoon', explore: { center: { lat: 37.3, lng: -121.9 }, radiusKm: 2, places }, destination: null } as never, 0);
+		const { prompts: out, source } = await draftPrompts({ occasion: 'solo', rating: 'family', packs: ['town'], promptCount: 3, title: 'Afternoon', explore: { center: { lat: 37.3, lng: -121.9 }, radiusKm: 2, places }, destination: null } as never, 0);
 		expect(sent[0]).toContain('Hoppy Place (Brewery; kind: Brewery; known for: beer, outdoor seating; summary: "Taproom with a big patio.")');
 		const hoppy = out.find((p) => p.place?.name === 'Hoppy Place');
 		expect(hoppy?.text).toBe('A flight of tasters at Hoppy Place, ranked by face');
 		expect(hoppy?.source).toBe('ai');
+		expect(source).toBe('ai');
 	});
 });
