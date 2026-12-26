@@ -3,6 +3,7 @@
 // Pure; unit tested.
 import { ratingAllowed, tuning } from './config';
 import { spreadPick } from './route';
+import { asMystery, isMystery, mysteryCount } from './mystery';
 import type { Difficulty, GamePrompt, GameSettings, PromptType, Rating, SoloPlace } from './types';
 
 const name = (n: string) => n.replace(/\s*\(demo[^)]*\)/i, '').trim();
@@ -222,6 +223,10 @@ export function soloPrompts(settings: Pick<GameSettings, 'occasion' | 'explore' 
 	const nActivity = activity.prompts.length ? Math.min(activity.prompts.length, Math.round(settings.promptCount / 3)) : 0;
 	const byDistance = [...settings.explore.places].sort((a, b) => a.km - b.km);
 	const places = spreadPick(byDistance, settings.promptCount - nActivity).map((p) => soloPrompt(p, settings.rating));
+	// a mystery spot or two: halfway out and the farthest place
+	const m = mysteryCount(places.length);
+	const at = m === 2 ? [Math.floor(places.length / 2), places.length - 1] : m === 1 ? [places.length - 1] : [];
+	at.forEach((idx, k) => (places[idx] = asMystery(places[idx], k)));
 	const extra = Array.from({ length: nActivity }, (_, i) => activityPrompt(activity, i));
 	// mix the activity prompts in among the places
 	const out: GamePrompt[] = [];
@@ -244,7 +249,8 @@ export function swapSoloPrompt(settings: Pick<GameSettings, 'explore' | 'rating'
 		return i === -1 ? null : activityPrompt(activity, i);
 	}
 	const fresh = [...settings.explore.places].sort((a, b) => a.km - b.km).find((pl) => !used.has(pl.name));
-	if (fresh) return soloPrompt(fresh, settings.rating);
+	if (fresh) return isMystery(target) ? asMystery(soloPrompt(fresh, settings.rating), 1) : soloPrompt(fresh, settings.rating);
+	if (isMystery(target)) return null;
 	const place = settings.explore.places.find((pl) => pl.name === target.place?.name);
 	if (!place) return null;
 	const variant = (Number(target.id.match(/-v(\d+)$/)?.[1] ?? 0) + 1) % 5;

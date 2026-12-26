@@ -6,6 +6,7 @@
 	// Works in Safari on iPhone (also as a home-screen app) and Chrome on Android.
 	// If the browser won't open the camera, the sheet falls back to the camera app.
 	import { onDestroy } from 'svelte';
+	import { isMystery } from '$lib/game/mystery';
 	import type { GamePrompt, PresetId } from '$lib/game/types';
 	import { applyLook, presetInfo } from '$lib/photo/process';
 	import LookStrip from './LookStrip.svelte';
@@ -17,7 +18,7 @@
 		onunavailable,
 		oncancel
 	}: {
-		prompt: Pick<GamePrompt, 'text' | 'points'> & Partial<Pick<GamePrompt, 'passengersOnly' | 'involvesPeople' | 'place'>>;
+		prompt: Pick<GamePrompt, 'text' | 'points'> & Partial<Pick<GamePrompt, 'passengersOnly' | 'involvesPeople' | 'place' | 'mystery'>>;
 		/** The film look, previewed live in the window and kept for the edit step. */
 		preset?: PresetId;
 		/** A square canvas of exactly what was inside the frame. */
@@ -209,7 +210,7 @@
 		<p class="tags">
 			{#if prompt.passengersOnly}<span>Passengers only</span>{/if}
 			{#if prompt.involvesPeople}<span>Ask people first</span>{/if}
-			{#if prompt.place}<span>Counts near {prompt.place.name}</span>{/if}
+			{#if prompt.place}<span>{isMystery(prompt) ? 'Counts at the pin' : `Counts near ${prompt.place.name}`}</span>{/if}
 		</p>
 	{/if}
 

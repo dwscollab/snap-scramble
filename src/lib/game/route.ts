@@ -4,6 +4,7 @@
 import { ratingAllowed, tuning } from './config';
 import { distanceKm } from './rules';
 import type { Difficulty, Game, GamePrompt, GameSettings, Place, PromptType, Rating, RouteSpot, TripRoute } from './types';
+import { asMystery } from './mystery';
 
 type LatLng = { lat: number; lng: number };
 
@@ -245,7 +246,14 @@ export function routePrompts(settings: Pick<GameSettings, 'occasion' | 'route' |
 	const n = routePromptCount(settings);
 	if (!n || !settings.route) return [];
 	const spots = spreadPick(settings.route.spots, n);
-	return spots.map((s) => templatePrompt(s, settings.route!.spots.indexOf(s), settings.rating));
+	const list = spots.map((s) => templatePrompt(s, settings.route!.spots.indexOf(s), settings.rating));
+	// one mystery stop at a landmark (not a town) away from the start and the end
+	if (list.length >= 4) {
+		const mid = spots.map((s, i) => ({ s, i })).filter(({ s, i }) => s.kind !== 'town' && i > 0 && i < spots.length - 1);
+		const pick = mid[Math.floor(mid.length / 2)];
+		if (pick) list[pick.i] = asMystery(list[pick.i]);
+	}
+	return list;
 }
 
 /** Pick n items spread evenly through a list (keeps the first and last). */

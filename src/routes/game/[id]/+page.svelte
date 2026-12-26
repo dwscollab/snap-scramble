@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { isMystery, placeLabel } from '$lib/game/mystery';
 	import { trackGame } from '$lib/analytics';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -249,10 +250,10 @@
 					<li>
 						<span class="lock" aria-hidden="true">🔒</span>
 						<span>
-							<strong>Near {p.place?.name}</strong>
+							<strong>{isMystery(p) ? placeLabel(p) : `Near ${p.place?.name}`}</strong>
 							<span class="small muted">{ahead === null ? `${milesLabel(p.alongKm ?? 0)} into the drive` : ahead < 1 ? 'opening any moment' : `about ${milesLabel(ahead)} ahead`} · {p.points} pts</span>
 						</span>
-						{#if session.isHost}<button class="btn small quiet" onclick={() => openNow(p)} aria-label="Open now: the prompt near {p.place?.name}">Open now</button>{/if}
+						{#if session.isHost}<button class="btn small quiet" onclick={() => openNow(p)} aria-label="Open now: {isMystery(p) ? placeLabel(p) : `the prompt near ${p.place?.name}`}">Open now</button>{/if}
 					</li>
 				{/each}
 			</ol>
@@ -396,7 +397,7 @@
 									<span class="ptext">{p.text}</span>
 									<span class="pmeta">
 										<span class="tag">{p.points} pts</span>
-										{#if p.place}<span class="tag">{isRoutePrompt(p) ? 'Drive' : 'Near'} · {p.place.name}</span>{/if}
+										{#if p.place}<span class="tag">{isMystery(p) && st !== 'pass' ? placeLabel(p) : `${isRoutePrompt(p) ? 'Drive' : 'Near'} · ${p.place.name}`}</span>{/if}
 										{#if p.lastCall}<span class="tag strong">Last call · 2×</span>{/if}
 										{#if p.involvesPeople}<span class="tag">Ask first</span>{/if}
 										{#if st === 'pass'}<span class="tag strong">Counted</span>{:else if st === 'voting'}<span class="tag">Vote</span>{:else if st === 'judging'}<span class="tag">Judging</span>{:else if st === 'host'}<span class="tag">Host call</span>{:else if st === 'fail'}<span class="tag">Try again</span>{/if}
@@ -433,7 +434,7 @@
 					{/each}
 				</div>
 			{:else if tab === 'map'}
-				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) === 'blur'} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: p.place!.name, lat: p.place!.lat, lng: p.place!.lng, found: statusOf(p) === 'pass' })) : []} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
+				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) === 'blur'} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: placeLabel(p, statusOf(p) === 'pass'), lat: p.place!.lat, lng: p.place!.lng, found: statusOf(p) === 'pass' })) : []} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
 				<table class="scores on-card">
 					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>

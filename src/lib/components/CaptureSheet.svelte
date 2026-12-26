@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PlaceMap from './PlaceMap.svelte';
+	import { isMystery, placeLabel } from '$lib/game/mystery';
 	import { nearLabel } from '$lib/game/route';
 	// Shoot (or pick) -> line up the square and edit with the player's preset -> post.
 	// The camera view is square like the print, so what you see is what's kept.
@@ -292,7 +293,7 @@
 		<h2 class="prompt" id="shoot-title" tabindex="-1" bind:this={titleEl}>{prompt.text}</h2>
 		{#if prompt.involvesPeople}<p class="notice">Ask people before you photograph them.</p>{/if}
 		{#if prompt.passengersOnly}<p class="notice">Passengers only. Drivers keep their eyes on the road.</p>{/if}
-		{#if prompt.place}<PlaceMap place={prompt.place} />{/if}
+		{#if prompt.place}<PlaceMap place={prompt.place} label={isMystery(prompt) ? placeLabel(prompt) : undefined} />{/if}
 		{#if placeNote}<p class="muted small">{placeNote}</p>{/if}
 		<div class="stack">
 			{#if cameraNote}

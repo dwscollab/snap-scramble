@@ -6,10 +6,11 @@
 	import type { Place } from '$lib/game/types';
 	import { publicEnv, services } from '$lib/services/env';
 
-	let { place, height = 170 }: { place: Place; height?: number } = $props();
+	let { place, label, height = 170 }: { place: Place; /** Shown in place of the name (mystery spots). */ label?: string; height?: number } = $props();
+	const shown = $derived(label ?? place.name);
 
 	const directions = $derived(
-		`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.lat},${place.lng}`)}${place.placeId ? `&query_place_id=${encodeURIComponent(place.placeId)}` : ''}`
+		`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.lat},${place.lng}`)}${place.placeId && !label ? `&query_place_id=${encodeURIComponent(place.placeId)}` : ''}`
 	);
 
 	let gEl = $state<HTMLDivElement>();
@@ -34,7 +35,7 @@
 				circle = new Circle({ map, center: at, radius: place.radiusKm * 1000, strokeColor: accent, strokeOpacity: 0.6, strokeWeight: 2, fillColor: accent, fillOpacity: 0.08, clickable: false });
 				const b = circle.getBounds();
 				if (b) map.fitBounds(b, 8);
-				marker = new AdvancedMarkerElement({ map, position: at, title: place.name });
+				marker = new AdvancedMarkerElement({ map, position: at, title: shown });
 			} catch {
 				gFailed = true;
 			}
@@ -49,9 +50,9 @@
 
 <figure class="pmap">
 	{#if useGoogle && !gFailed}
-		<div class="g" style="height:{height}px" bind:this={gEl} role="img" aria-label="Map showing {place.name}"></div>
+		<div class="g" style="height:{height}px" bind:this={gEl} role="img" aria-label="Map showing {shown}"></div>
 	{:else}
-		<svg class="drawn" style="height:{height}px" viewBox="0 0 320 {height}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map showing {place.name}">
+		<svg class="drawn" style="height:{height}px" viewBox="0 0 320 {height}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map showing {shown}">
 			<defs>
 				<pattern id="pgrid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="currentColor" stroke-opacity="0.12" /></pattern>
 			</defs>
@@ -62,8 +63,8 @@
 		</svg>
 	{/if}
 	<figcaption>
-		<span class="name">{place.name}</span>
-		<a class="dir" href={directions} target="_blank" rel="noopener noreferrer">Directions<span class="sr-only"> to {place.name} (opens Google Maps)</span></a>
+		<span class="name">{shown}</span>
+		<a class="dir" href={directions} target="_blank" rel="noopener noreferrer">Directions<span class="sr-only"> to {label ? 'the pin' : place.name} (opens Google Maps)</span></a>
 	</figcaption>
 </figure>
 

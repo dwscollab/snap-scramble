@@ -77,6 +77,8 @@ export interface GamePrompt extends Omit<Prompt, 'location'> {
 	fact?: PlaceFact | null;
 	/** Host-written prompts: checked when the game ends and cleared for the shared library. */
 	shareable?: boolean;
+	/** Mystery spot: a pin on the map with the place's name hidden until it's found. */
+	mystery?: boolean;
 }
 
 export interface Character {

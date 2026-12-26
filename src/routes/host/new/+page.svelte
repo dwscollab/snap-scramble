@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Host setup: every option has a default, so a host can press Create right away.
 	import { goto } from '$app/navigation';
+	import { isMystery, placeLabel } from '$lib/game/mystery';
 	import { trackGame } from '$lib/analytics';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
@@ -591,7 +592,7 @@
 							<span class="ptext">{p.text}</span>
 							{#if isWeekend || isRoutePrompt(p) || p.place || p.placeholder || p.lastCall || (p.wave ?? 0) > 0}
 								<span class="tags">
-									{#if isRoutePrompt(p)}<span class="tag">Drive · {p.place?.name}</span>{:else if p.place}<span class="tag">Near {p.place.name}</span>{/if}
+									{#if isMystery(p)}<span class="tag">{placeLabel(p)}</span>{:else if isRoutePrompt(p)}<span class="tag">Drive · {p.place?.name}</span>{:else if p.place}<span class="tag">Near {p.place.name}</span>{/if}
 									{#if p.placeholder}<span class="tag">Placeholder</span>{/if}
 									{#if isWeekend}<span class="tag">{(p.wave ?? 0) === 0 ? 'Batch 1 · at start' : `${schedule.labels[(p.wave ?? 1) - 1]}${p.lastCall ? ' · 2×' : ''}`}</span>
 									{:else if p.lastCall}<span class="tag">Last call · 2×</span>{:else if (p.wave ?? 0) > 0}<span class="tag">Wave {(p.wave ?? 0) + 1}</span>{/if}
