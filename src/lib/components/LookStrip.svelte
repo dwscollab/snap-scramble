@@ -97,8 +97,12 @@
 		gap: 6px;
 		overflow-x: auto;
 		scroll-snap-type: x proximity;
-		padding: 2px;
+		padding: 2px 24px;
+		scroll-padding-inline: 24px;
 		scrollbar-width: none;
+		/* fade the ends so a chip at the edge reads as "more this way", not cut off */
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+		mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 	}
 	.looks::-webkit-scrollbar {
 		display: none;

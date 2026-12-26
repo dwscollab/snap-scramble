@@ -140,7 +140,8 @@
 		order: 3;
 	}
 	.n {
-		font: 400 2rem var(--display-font);
+		font: var(--display-weight) 2rem var(--display-font);
+		letter-spacing: var(--display-spacing);
 	}
 	.line {
 		font-size: 1.0625rem;

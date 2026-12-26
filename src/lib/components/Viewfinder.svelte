@@ -176,7 +176,8 @@
 		if (pts.size < 2) pinch = null;
 	}
 	const zoomText = $derived(`${zoom.toFixed(1).replace(/\.0$/, '')}×`);
-	const onChip = (z: number) => Math.abs(zoom - z) < 0.05;
+	const nextZoom = $derived(zooms.find((z) => z > zoom + 0.05) ?? 1);
+	const cycleZoom = () => (zoom = nextZoom);
 
 	const swatchFrame = (ctx: CanvasRenderingContext2D, n: number) => {
 		if (!ready || !video?.videoWidth) return false;
@@ -213,7 +214,7 @@
 	{/if}
 
 	<div class="stage" bind:this={stage}>
-		<!-- Pinch to zoom; the 1x/2x/3x buttons below do the same for keyboard and screen readers. -->
+		<!-- Pinch to zoom; the zoom button beside the shutter does the same for keyboard and screen readers. -->
 		<div class="frame" style="width:{side}px; height:{side}px">
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 			<div
@@ -229,14 +230,9 @@
 			<video bind:this={video} class={{ hidden: showLive }} playsinline muted autoplay aria-hidden="true" style="transform: scale({zoom}) {facing === 'user' ? 'scaleX(-1)' : ''}"></video>
 			{#if showLive}<canvas bind:this={live} class="live" width={target} height={target} aria-hidden="true"></canvas>{/if}
 			<span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span><span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
-			{#if pinch || (zoom > 1.01 && !zooms.some(onChip))}<span class="zoomread" aria-hidden="true">{zoomText}</span>{/if}
+			{#if pinch}<span class="zoomread" aria-hidden="true">{zoomText}</span>{/if}
 			{#if !ready}<span class="opening" aria-hidden="true">Opening the camera…</span>{/if}
 		</div>
-			<div class="zooms" role="group" aria-label="Zoom">
-				{#each zooms as z (z)}
-					<button type="button" aria-pressed={onChip(z)} aria-label="Zoom {z} times" onclick={() => (zoom = z)}>{z}×</button>
-				{/each}
-			</div>
 		</div>
 	</div>
 	<p class="sr-only" role="status">{status}</p>
@@ -244,7 +240,9 @@
 	<LookStrip bind:value={preset} draw={swatchFrame} refreshMs={1200} version={ready ? 1 : 0} />
 
 	<div class="controls">
-		<span></span>
+		<div class="start">
+			<button type="button" class="icon zoomcycle" onclick={cycleZoom} aria-label="Zoom {zoomText.replace('×', ' times')}. Tap for {nextZoom} times">{zoomText}</button>
+		</div>
 		<button class="shutter" onclick={shoot} disabled={!ready} aria-label="Take the photo"><span aria-hidden="true"></span></button>
 		<div class="end">
 			{#if canFlip}
@@ -418,35 +416,16 @@
 		align-items: center;
 		gap: 8px;
 	}
-	.zooms {
-		position: absolute;
-		left: 50%;
-		bottom: 10px;
-		transform: translateX(-50%);
-		display: flex;
-		gap: 2px;
-		background: rgba(0, 0, 0, 0.55);
-		border-radius: 999px;
-		padding: 2px;
-	}
-	.zooms button {
-		min-width: 44px;
-		min-height: 44px;
-		border: 0;
-		border-radius: 999px;
-		background: transparent;
-		color: #fff;
-		font: inherit;
-		font-size: 0.875rem;
-		font-weight: 700;
-		cursor: pointer;
-	}
-	.zooms button[aria-pressed='true'] {
-		color: var(--accent);
-		background: rgba(0, 0, 0, 0.6);
-	}
 	.end {
 		justify-self: end;
+	}
+	.start {
+		justify-self: start;
+	}
+	.zoomcycle {
+		font: inherit;
+		font-size: 0.9375rem;
+		font-weight: 700;
 	}
 	.shutter {
 		width: 78px;

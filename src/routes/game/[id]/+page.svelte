@@ -33,6 +33,11 @@
 
 	const s = $derived(session.snapshot);
 	const game = $derived(session.game);
+	/** The occasion's name above the title, left out when the title already says it. */
+	const occLabel = $derived.by(() => {
+		const label = game ? occasions.find((o) => o.id === game.occasion)?.label : undefined;
+		return label && game && label.toLowerCase() !== game.title.trim().toLowerCase() ? label : '';
+	});
 	// Count a finished game once, from the host's phone only.
 	$effect(() => {
 		if (!game || !session.isHost || game.status !== 'ended') return;
@@ -263,7 +268,7 @@
 	<main class="wrap stack">
 		<header class="spread top">
 			<div>
-				<p class="muted small">{occasions.find((o) => o.id === game.occasion)?.label} · code <strong>{game.code}</strong></p>
+				<p class="muted small">{#if occLabel}{occLabel} · code{:else}Code{/if} <strong>{game.code}</strong></p>
 				<h1 class="title">{game.title}</h1>
 			</div>
 			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]} role="timer" aria-label="Time left {Math.ceil(left / 60000)} minutes">{fmt(left)}</span>{/if}
@@ -488,7 +493,7 @@
 		top: calc(8px + var(--safe-t));
 		z-index: 5;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 4px;
 		/* solid, with a ring of page color so cards scroll cleanly under it */
 		background: var(--bg2);
@@ -502,7 +507,11 @@
 		min-height: 44px;
 		background: transparent;
 		color: var(--ink);
-		font: 600 0.9375rem var(--body-font);
+		font: 600 min(0.9375rem, 3.9vw) var(--body-font);
+		padding: 0 2px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.tabs button[aria-pressed='true'] {
 		background: var(--card);
