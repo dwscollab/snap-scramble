@@ -107,9 +107,39 @@ export interface Edits {
 	zoom: number; // 1..3
 	offsetX: number; // -1..1 within the free space
 	offsetY: number;
+	/** Typed text printed on the photo. */
+	caption?: string;
+	/** Where the text's center sits, 0..1 across and down the print. */
+	textX?: number;
+	textY?: number;
+	/** Size multiplier (0.4..3) and turn in degrees. */
+	textScale?: number;
+	textAngle?: number;
+	textFont?: CaptionFontId;
+	textColor?: CaptionColorId;
 }
 
-export const noEdits = (preset: PresetId): Edits => ({ preset, brightness: 0, contrast: 0, zoom: 1, offsetX: 0, offsetY: 0 });
+export type CaptionFontId = 'bold' | 'marker' | 'typewriter' | 'script' | 'classic';
+export type CaptionColorId = 'white' | 'black' | 'yellow' | 'pink' | 'cyan' | 'red';
+/** Fonts that phones already have, so nothing is downloaded. */
+export const captionFonts: { id: CaptionFontId; label: string; css: string }[] = [
+	{ id: 'bold', label: 'Bold', css: '700 {px}px "Helvetica Neue", Helvetica, Arial, sans-serif' },
+	{ id: 'marker', label: 'Marker', css: '700 {px}px "Marker Felt", "Chalkboard SE", "Comic Sans MS", "Comic Neue", cursive' },
+	{ id: 'typewriter', label: 'Typewriter', css: '700 {px}px "American Typewriter", "Courier New", Courier, monospace' },
+	{ id: 'script', label: 'Script', css: '400 {px}px "Snell Roundhand", "Segoe Script", "Brush Script MT", "Dancing Script", cursive' },
+	{ id: 'classic', label: 'Classic', css: 'italic 700 {px}px Georgia, "Times New Roman", serif' }
+];
+export const captionColors: { id: CaptionColorId; label: string; fill: string; edge: string }[] = [
+	{ id: 'white', label: 'White', fill: '#ffffff', edge: 'rgba(0,0,0,0.75)' },
+	{ id: 'black', label: 'Black', fill: '#111111', edge: 'rgba(255,255,255,0.85)' },
+	{ id: 'yellow', label: 'Yellow', fill: '#ffd60a', edge: 'rgba(0,0,0,0.75)' },
+	{ id: 'pink', label: 'Pink', fill: '#ff5fa2', edge: 'rgba(0,0,0,0.7)' },
+	{ id: 'cyan', label: 'Blue', fill: '#3dd9ff', edge: 'rgba(0,0,0,0.7)' },
+	{ id: 'red', label: 'Red', fill: '#ff3b30', edge: 'rgba(255,255,255,0.8)' }
+];
+export const textDefaults = { textX: 0.5, textY: 0.85, textScale: 1, textAngle: 0, textFont: 'bold' as CaptionFontId, textColor: 'white' as CaptionColorId };
+
+export const noEdits = (preset: PresetId): Edits => ({ preset, brightness: 0, contrast: 0, zoom: 1, offsetX: 0, offsetY: 0, caption: '', ...textDefaults });
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
@@ -247,6 +277,7 @@ export function renderSquare(img: Decoded, edits: Edits, size: number, withLook 
 		applyLook(id.data, look, out, out);
 		ctx.putImageData(id, 0, 0);
 	}
+	if (edits.caption?.trim()) drawCaption(ctx, out, edits);
 	return canvas;
 }
 
@@ -276,6 +307,46 @@ export interface Processed {
 	image: Blob;
 	original: Blob;
 	judge: string;
+}
+
+/** Print the typed text on the photo where the player placed it: their font, color, size and turn. */
+export function drawCaption(ctx: CanvasRenderingContext2D, size: number, edits: Edits) {
+	const words = (edits.caption ?? '').replace(/\s+/g, ' ').trim().slice(0, 90).split(' ');
+	if (!words[0]) return;
+	const font = captionFonts.find((f) => f.id === edits.textFont) ?? captionFonts[0];
+	const color = captionColors.find((c) => c.id === edits.textColor) ?? captionColors[0];
+	const px = size * 0.07 * Math.max(0.4, Math.min(3, edits.textScale ?? 1));
+	ctx.save();
+	ctx.font = font.css.replace('{px}', px.toFixed(1));
+	// wrap to about 85% of the print's width at this size, three lines at most
+	const maxW = size * 0.85;
+	const lines: string[] = [];
+	let line = '';
+	for (const w of words) {
+		const next = line ? `${line} ${w}` : w;
+		if (ctx.measureText(next).width <= maxW || !line) line = next;
+		else {
+			lines.push(line);
+			line = w;
+		}
+	}
+	lines.push(line);
+	const shown = lines.slice(0, 3);
+	const lineH = px * 1.15;
+	ctx.translate((edits.textX ?? 0.5) * size, (edits.textY ?? 0.85) * size);
+	ctx.rotate(((edits.textAngle ?? 0) * Math.PI) / 180);
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.lineJoin = 'round';
+	ctx.lineWidth = Math.max(2, px * 0.16);
+	ctx.strokeStyle = color.edge;
+	ctx.fillStyle = color.fill;
+	shown.forEach((l, k) => {
+		const y = (k - (shown.length - 1) / 2) * lineH;
+		ctx.strokeText(l, 0, y);
+		ctx.fillText(l, 0, y);
+	});
+	ctx.restore();
 }
 
 export async function processPhoto(img: Decoded, edits: Edits, size = 1600): Promise<Processed> {

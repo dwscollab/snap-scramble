@@ -8,7 +8,7 @@
 	// GPS starts the moment the camera opens and again at the shutter.
 	import type { GamePrompt, PhotoLocation, PresetId } from '$lib/game/types';
 	import type { GameSession } from '$lib/game/session.svelte';
-	import { canvasToBlob, decodeImage, dims, noEdits, presetInfo, processPhoto, renderSquare, type Decoded, type Edits } from '$lib/photo/process';
+	import { canvasToBlob, captionColors, captionFonts, decodeImage, dims, noEdits, presetInfo, processPhoto, renderSquare, type Decoded, type Edits } from '$lib/photo/process';
 	import Viewfinder from './Viewfinder.svelte';
 	import LookStrip from './LookStrip.svelte';
 	import { trackGame } from '$lib/analytics';
@@ -74,7 +74,27 @@
 	const canMove = $derived(free.x > 1 || free.y > 1);
 	const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
 	const pointers = new Map<number, { x: number; y: number }>();
-	let pinchStart: { d: number; zoom: number } | null = null;
+	let pinchStart: { d: number; zoom: number; angle: number; scale: number; turn: number } | null = null;
+	// what a drag or pinch moves: the photo inside the square, or the typed text on top
+	let target = $state<'photo' | 'text'>('photo');
+	const hasText = $derived(!!edits.caption?.trim());
+	let typedOnce = false;
+	$effect(() => {
+		// the first time someone types, gestures switch to the text so they can place it
+		if (hasText && !typedOnce) {
+			typedOnce = true;
+			target = 'text';
+		}
+		if (!hasText) target = 'photo';
+	});
+	const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+	const wrapAngle = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
+	function moveText(dxPx: number, dyPx: number) {
+		if (!preview) return;
+		const w = preview.getBoundingClientRect().width || 1;
+		edits.textX = clamp01((edits.textX ?? 0.5) + dxPx / w);
+		edits.textY = clamp01((edits.textY ?? 0.85) + dyPx / w);
+	}
 
 	function pan(dxPx: number, dyPx: number) {
 		if (!img || !preview) return;
@@ -89,7 +109,7 @@
 		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 		if (pointers.size === 2) {
 			const [a, b] = [...pointers.values()];
-			pinchStart = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: edits.zoom };
+			pinchStart = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: edits.zoom, angle: Math.atan2(b.y - a.y, b.x - a.x), scale: edits.textScale ?? 1, turn: edits.textAngle ?? 0 };
 		}
 	}
 	function onMove(e: PointerEvent) {
@@ -98,9 +118,14 @@
 		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 		if (pointers.size === 2 && pinchStart) {
 			const [a, b] = [...pointers.values()];
-			edits.zoom = Math.max(1, Math.min(3, (pinchStart.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinchStart.d));
+			const ratio = Math.hypot(a.x - b.x, a.y - b.y) / pinchStart.d;
+			if (target === 'text') {
+				edits.textScale = Math.max(0.4, Math.min(3, pinchStart.scale * ratio));
+				edits.textAngle = Math.round(wrapAngle(pinchStart.turn + ((Math.atan2(b.y - a.y, b.x - a.x) - pinchStart.angle) * 180) / Math.PI));
+			} else edits.zoom = Math.max(1, Math.min(3, pinchStart.zoom * ratio));
 		} else if (pointers.size === 1) {
-			pan(e.clientX - prev.x, e.clientY - prev.y);
+			if (target === 'text') moveText(e.clientX - prev.x, e.clientY - prev.y);
+			else pan(e.clientX - prev.x, e.clientY - prev.y);
 		}
 	}
 	function onUp(e: PointerEvent) {
@@ -109,7 +134,18 @@
 	}
 	function onCropKey(e: KeyboardEvent) {
 		const step = 0.1;
-		const keys: Record<string, () => void> = {
+		const textKeys: Record<string, () => void> = {
+			ArrowLeft: () => (edits.textX = clamp01((edits.textX ?? 0.5) - 0.03)),
+			ArrowRight: () => (edits.textX = clamp01((edits.textX ?? 0.5) + 0.03)),
+			ArrowUp: () => (edits.textY = clamp01((edits.textY ?? 0.85) - 0.03)),
+			ArrowDown: () => (edits.textY = clamp01((edits.textY ?? 0.85) + 0.03)),
+			'+': () => (edits.textScale = Math.min(3, (edits.textScale ?? 1) + 0.1)),
+			'=': () => (edits.textScale = Math.min(3, (edits.textScale ?? 1) + 0.1)),
+			'-': () => (edits.textScale = Math.max(0.4, (edits.textScale ?? 1) - 0.1)),
+			'[': () => (edits.textAngle = wrapAngle((edits.textAngle ?? 0) - 5)),
+			']': () => (edits.textAngle = wrapAngle((edits.textAngle ?? 0) + 5))
+		};
+		const keys: Record<string, () => void> = target === 'text' ? textKeys : {
 			ArrowLeft: () => (edits.offsetX = clamp1(edits.offsetX - step)),
 			ArrowRight: () => (edits.offsetX = clamp1(edits.offsetX + step)),
 			ArrowUp: () => (edits.offsetY = clamp1(edits.offsetY - step)),
@@ -222,6 +258,8 @@
 		}
 	}
 
+	// prompts that ask for words have players type them here, printed on the photo
+	const captionAsked = $derived(/\bcaption\b/i.test(prompt.text));
 	const placeNote = $derived(prompt.place ? `Photos count within about ${nearLabel(prompt.place.radiusKm || tuning.destinationRadiusKm)} of it.` : null);
 </script>
 
@@ -259,8 +297,36 @@
 				<canvas bind:this={preview} class="preview"></canvas>
 			</div>
 		</div>
-		<p id="crop-help" class="hint">{canMove ? 'Drag to line it up, pinch to zoom. Arrow keys work too.' : 'Pinch to zoom. This square is what gets printed.'}</p>
+		<p id="crop-help" class="hint">{target === 'text' ? 'Drag the text to place it, pinch to resize and turn it. Arrow keys, + and -, and [ and ] work too.' : canMove ? 'Drag to line it up, pinch to zoom. Arrow keys work too.' : 'Pinch to zoom. This square is what gets printed.'}</p>
 
+		<label class="cap">
+			<span class="sr-only">{captionAsked ? 'Your caption, which the prompt asks for' : 'Caption, optional'}</span>
+			<input type="text" maxlength="90" enterkeyhint="done" autocomplete="off" placeholder={captionAsked ? 'Type the caption the prompt asks for' : 'Add a caption (optional)'} bind:value={edits.caption} />
+		</label>
+
+		{#if hasText}
+			<div class="seg move" role="radiogroup" aria-label="Drag and pinch move">
+				<button type="button" role="radio" aria-checked={target === 'photo'} onclick={() => (target = 'photo')}>Photo</button>
+				<button type="button" role="radio" aria-checked={target === 'text'} onclick={() => (target = 'text')}>Text</button>
+			</div>
+		{/if}
+
+		{#if target === 'text' && hasText}
+			<div class="texttools">
+				<div class="chips-row" role="radiogroup" aria-label="Font">
+					{#each captionFonts as f (f.id)}
+						<button type="button" role="radio" class="fchip" aria-checked={(edits.textFont ?? 'bold') === f.id} style="font:{f.css.replace('{px}', '15')}" onclick={() => (edits.textFont = f.id)}>{f.label}</button>
+					{/each}
+				</div>
+				<div class="chips-row" role="radiogroup" aria-label="Text color">
+					{#each captionColors as c (c.id)}
+						<button type="button" role="radio" class="swatch" aria-checked={(edits.textColor ?? 'white') === c.id} aria-label={c.label} style="background:{c.fill}" onclick={() => (edits.textColor = c.id)}></button>
+					{/each}
+				</div>
+				<label class="tslider"><span>Size</span><input type="range" min="0.4" max="3" step="0.05" bind:value={edits.textScale} aria-valuetext="{(edits.textScale ?? 1).toFixed(1)} times" /></label>
+				<label class="tslider"><span>Turn</span><input type="range" min="-180" max="180" step="1" bind:value={edits.textAngle} aria-valuetext="{edits.textAngle ?? 0} degrees" /></label>
+			</div>
+		{:else}
 		<LookStrip bind:value={edits.preset} draw={swatchPhoto} />
 
 		<div class="adjust">
@@ -277,6 +343,7 @@
 				<input type="range" min="1" max="3" step="0.05" bind:value={edits.zoom} aria-label="Zoom" aria-valuetext="{edits.zoom.toFixed(1)} times" />
 			{/if}
 		</div>
+		{/if}
 
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
 		<div class="actions">
@@ -506,5 +573,72 @@
 		padding: 10px;
 		border-radius: var(--radius);
 		background: var(--bg2);
+	}
+	.cap {
+		display: block;
+		margin: 2px 0 10px;
+	}
+	.cap input {
+		width: 100%;
+		min-height: 44px;
+		padding: 10px 14px;
+		border-radius: 12px;
+		border: 1px solid rgba(255, 255, 255, 0.28);
+		background: rgba(255, 255, 255, 0.08);
+		color: #fff;
+		font: inherit;
+		font-size: 1rem;
+	}
+	.cap input::placeholder {
+		color: rgba(255, 255, 255, 0.72);
+	}
+	.cap input:focus-visible {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.move {
+		margin: 0 0 8px;
+	}
+	.texttools {
+		display: grid;
+		gap: 10px;
+		margin-bottom: 8px;
+	}
+	.chips-row {
+		display: flex;
+		gap: 8px;
+		overflow-x: auto;
+		padding: 2px;
+	}
+	.fchip {
+		flex: none;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		background: rgba(255, 255, 255, 0.08);
+		color: #fff;
+	}
+	.fchip[aria-checked='true'] {
+		background: #fff;
+		color: #111;
+	}
+	.swatch {
+		flex: none;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		border: 2px solid rgba(255, 255, 255, 0.5);
+	}
+	.swatch[aria-checked='true'] {
+		outline: 3px solid #fff;
+		outline-offset: 2px;
+	}
+	.tslider {
+		display: grid;
+		grid-template-columns: 3.2em 1fr;
+		align-items: center;
+		gap: 10px;
+		color: #fff;
 	}
 </style>
