@@ -10,7 +10,7 @@
 	import MapView from '$lib/components/MapView.svelte';
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import { getCharacter } from '$lib/content/characters';
-	import { occasions, ratingLabels, tuning } from '$lib/game/config';
+	import { occasions, tuning } from '$lib/game/config';
 	import { canFavorite, photoFor, photoView, timeLeftMs } from '$lib/game/rules';
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { GamePrompt, Photo, PresetId } from '$lib/game/types';
@@ -18,7 +18,7 @@
 	import { demoDrive, demoLocation } from '$lib/photo/location';
 	import { isLocked, isRoutePrompt, kmAhead, milesLabel, shouldUnlock } from '$lib/game/route';
 	import { nextWave, waveDueAt } from '$lib/game/waves';
-	import { demoBuild, isMock } from '$lib/services/env';
+	import { isMock } from '$lib/services/env';
 	import { ui } from '$lib/ui/theme.svelte';
 
 	const session = new GameSession(page.params.id!);
@@ -224,10 +224,10 @@
 	{/if}
 	{#if game && locked.length}
 		<section class="panel stack coming" aria-labelledby="coming-title">
-			<h2 id="coming-title">Coming up on the drive</h2>
+			<h2 id="coming-title">Coming up</h2>
 			<p class="muted small">
-				{locked.length === 1 ? 'This prompt opens' : 'These prompts open'} when someone in the car gets within about {milesLabel(tuning.routeUnlockKm)}.
-				{geoOff && !isMock ? (session.isHost ? 'Location is off on this phone, so you can open them by hand.' : 'Location is off on this phone. Another phone or the host can open them.') : ''}
+				Opens within about {milesLabel(tuning.routeUnlockKm)}.
+				{geoOff && !isMock ? (session.isHost ? 'Location is off, so you can open them by hand.' : 'Location is off on this phone.') : ''}
 			</p>
 			<ol class="upcoming">
 				{#each locked as p (p.id)}
@@ -257,13 +257,13 @@
 	<main class="wrap stack">
 		<h1>Game not found</h1>
 		<p class="muted">{session.error}</p>
-		<a class="btn" href={resolve('/')}>Back to start</a>
+		<a class="btn" href={resolve('/')}>Home</a>
 	</main>
 {:else}
 	<main class="wrap stack">
 		<header class="spread top">
 			<div>
-				<p class="muted small">{occasions.find((o) => o.id === game.occasion)?.label} · {ratingLabels[game.rating]} · code <strong>{game.code}</strong></p>
+				<p class="muted small">{occasions.find((o) => o.id === game.occasion)?.label} · code <strong>{game.code}</strong></p>
 				<h1 class="title">{game.title}</h1>
 			</div>
 			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]} role="timer" aria-label="Time left {Math.ceil(left / 60000)} minutes">{fmt(left)}</span>{/if}
@@ -271,17 +271,17 @@
 
 		<HostLineBanner lines={s.lines} characterId={game.characterId} />
 		{#if alertMsg}<p class="notice" role="alert">{alertMsg} <button class="btn small quiet" onclick={() => (alertMsg = null)}>OK</button></p>{/if}
-		{#if queued}<p class="notice">{queued} {queued === 1 ? 'photo is' : 'photos are'} waiting for signal and will upload on their own.</p>{/if}
+		{#if queued}<p class="notice">{queued} {queued === 1 ? 'photo' : 'photos'} waiting for signal.</p>{/if}
 
 		{#if !session.player && !session.isHost}
 			<div class="panel stack">
-				<p>You're not in this game on this phone yet.</p>
+				<p>You're not in this game yet.</p>
 				<a class="btn" href={resolve('/join/[code]', { code: game.code })}>Join</a>
 			</div>
 		{:else if game.status === 'lobby'}
 			<section class="panel stack lobby">
 				<h2>Waiting room</h2>
-				<p class="muted">Players join with code</p>
+				<p class="muted">Join with code</p>
 				<p class="code" aria-label="Join code {game.code.split('').join(' ')}">{game.code}</p>
 				{#if qr}<img class="qr" src={qr} alt="QR code to join this game" width="200" height="200" />{/if}
 				<ul class="players">
@@ -289,19 +289,19 @@
 				</ul>
 				{#if isMock && session.isHost}
 					<button class="btn quiet" onclick={() => act((b) => b.addDemoPlayers!(game.id, 3))} disabled={s.players.filter((p) => p.isBot).length >= 4}>Add 3 demo players</button>
-					<p class="muted small">{demoBuild ? 'In this demo, other phones can\'t join.' : 'Local mode keeps the game on this phone.'} Demo players shoot drawn photos and vote, so you can see the whole game.</p>
+					<p class="muted small">Demo players shoot and vote so you can try the whole game.</p>
 				{/if}
 				{#if session.isHost}
 					<button class="btn block" onclick={() => act((b) => b.start(game.id))}>Start the hunt</button>
 				{:else}
-					<p class="muted">The host starts the hunt.</p>
+					<p class="muted">Waiting for the host to start.</p>
 				{/if}
-				<p class="muted small">Host: {getCharacter(game.characterId).name}, {getCharacter(game.characterId).role.toLowerCase()}. {game.prompts.length} prompts{game.timerMinutes ? `, ${game.timerMinutes} minutes` : ', no timer'}.</p>
+				<p class="muted small">{game.prompts.length} prompts{game.timerMinutes ? ` · ${game.timerMinutes} min` : ''} · hosted by {getCharacter(game.characterId).name}</p>
 			</section>
 		{:else if game.status === 'favorites'}
 			<section class="stack">
 				<h2>Pick your favorites</h2>
-				<p class="muted">Tap up to {tuning.favoriteVotesPerPlayer} photos (not your own). Each favorite is worth {tuning.favoritePoints} points.</p>
+				<p class="muted">Pick up to {tuning.favoriteVotesPerPlayer}, not your own. +{tuning.favoritePoints} each.</p>
 				<div class="grid">
 					{#each s.photos.filter((p) => p.status === 'pass') as p (p.id)}
 						{const picked = $derived(myFavs.includes(p.id))}
@@ -314,7 +314,7 @@
 				{#if session.isHost}
 					<button class="btn block" onclick={() => act((b) => b.finish(game.id))}>Show the recap</button>
 				{:else}
-					<p class="muted">The host opens the recap when everyone has picked.</p>
+					<p class="muted">The host opens the recap next.</p>
 				{/if}
 			</section>
 		{:else}
@@ -336,9 +336,9 @@
 					<h2>Your call, host</h2>
 					<InstantPrint src={session.url(h)} caption={session.promptText(h.promptId)} by={session.nickname(h.playerId)} width={220} sensitive={!!h.judge?.sensitive} />
 					{#if h.judge?.sensitive}
-						<p class="muted small">The AI judge flagged nudity, so this one is yours to judge. It stays in the game, blurred{game.rating === 'family' || game.rating === 'teen' ? ', and other players don\'t see it until you decide' : ''}.</p>
+						<p class="muted small">Flagged for nudity, so it's your call. It stays blurred{game.rating === 'family' || game.rating === 'teen' ? ' and hidden from players until you decide' : ''}.</p>
 					{/if}
-					{#if h.playerId === meId}<p class="muted small">This one is yours, so the group should decide. Pass the phone or count it generously.</p>{/if}
+					{#if h.playerId === meId}<p class="muted small">This is your photo, so let the group decide.</p>{/if}
 					<div class="row">
 						<button class="btn" onclick={() => act((b) => b.hostRule(game.id, h.id, 'pass'))}>Counts</button>
 						<button class="btn quiet" onclick={() => act((b) => b.hostRule(game.id, h.id, 'fail'))}>Doesn't count</button>
@@ -355,17 +355,17 @@
 
 			{#if tab === 'prompts'}
 				{#if !playing}
-					<p class="notice">You're running this game. Players' photos show up in the feed and on the map.</p>
+					<p class="notice">Photos show up in the feed and on the map.</p>
 					{@render comingUp()}
 				{:else if game.occasion === 'road_trip' && passenger !== true}
 					<section class="panel stack">
 						<h2>Are you a passenger?</h2>
-						<p class="muted">Prompts are for passengers only. Drivers keep their eyes on the road.</p>
+						<p class="muted">Prompts are for passengers only.</p>
 						<div class="row">
 							<button class="btn" onclick={() => setPassenger(true)}>I'm a passenger</button>
 							<button class="btn quiet" onclick={() => setPassenger(false)}>I'm driving</button>
 						</div>
-						{#if passenger === false}<p class="notice">Prompts are hidden while you drive. Play at the next stop or hand the phone to a passenger.</p>{/if}
+						{#if passenger === false}<p class="notice">Prompts are hidden while you drive.</p>{/if}
 					</section>
 				{:else}
 					<ol class="prompts">
@@ -375,11 +375,11 @@
 								<button class={['pcard', { 'done': st === 'pass' }]} onclick={() => (shooting = p)}>
 									<span class="ptext">{p.text}</span>
 									<span class="pmeta">
-										<span class="badge">{p.points} pts</span>
-										{#if p.place}<span class="badge">{isRoutePrompt(p) ? 'on the drive, near' : 'near'} {p.place.name}</span>{/if}
-										{#if p.lastCall}<span class="badge accent">last call, double points</span>{/if}
-										{#if p.involvesPeople}<span class="badge">ask first</span>{/if}
-										{#if st === 'pass'}<span class="badge accent">counted</span>{:else if st === 'voting'}<span class="badge">vote</span>{:else if st === 'judging'}<span class="badge">judging</span>{:else if st === 'host'}<span class="badge">host call</span>{:else if st === 'fail'}<span class="badge">try again</span>{/if}
+										<span class="tag">{p.points} pts</span>
+										{#if p.place}<span class="tag">{isRoutePrompt(p) ? 'Drive' : 'Near'} · {p.place.name}</span>{/if}
+										{#if p.lastCall}<span class="tag strong">Last call · 2×</span>{/if}
+										{#if p.involvesPeople}<span class="tag">Ask first</span>{/if}
+										{#if st === 'pass'}<span class="tag strong">Counted</span>{:else if st === 'voting'}<span class="tag">Vote</span>{:else if st === 'judging'}<span class="tag">Judging</span>{:else if st === 'host'}<span class="tag">Host call</span>{:else if st === 'fail'}<span class="tag">Try again</span>{/if}
 									</span>
 								</button>
 							</li>
@@ -387,7 +387,7 @@
 					</ol>
 					{@render comingUp()}
 					<div class="row">
-						<button class="btn small quiet" onclick={() => { myPreset = session.player?.preset ?? 'none'; showPreset = !showPreset; }}>My photo look</button>
+						<button class="btn small quiet" onclick={() => { myPreset = session.player?.preset ?? 'none'; showPreset = !showPreset; }}>Photo look</button>
 					</div>
 					{#if showPreset}
 						<div class="panel stack">
@@ -397,12 +397,12 @@
 					{/if}
 				{/if}
 			{:else if tab === 'feed'}
-				{#if !feed.length}<p class="muted">No photos yet. The first easy prompt is waiting.</p>{/if}
+				{#if !feed.length}<p class="muted">No photos yet.</p>{/if}
 				<div class="grid">
 					{#each feed as p (p.id)}
 						<div class="feeditem">
 							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} sensitive={viewOf(p) === 'blur'} />
-							{#if p.placeCheck === 'out'}<p class="reason small">Taken too far from the place, so it doesn't count.</p>{/if}
+							{#if p.placeCheck === 'out'}<p class="reason small">Too far from the place.</p>{/if}
 							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.judging !== 'votes'}
 								<button class="btn small quiet" onclick={() => act((b) => b.challenge(game.id, p.id, meId!))}>Challenge</button>
 							{/if}
@@ -424,7 +424,7 @@
 
 			{#if session.isHost}
 				<div class="hostbar">
-					<button class="btn danger block" onclick={() => act((b) => b.end(game.id))}>End the hunt and vote favorites</button>
+					<button class="btn ghost block" onclick={() => act((b) => b.end(game.id))}>End the game</button>
 				</div>
 			{/if}
 		{/if}
@@ -441,22 +441,22 @@
 		font-size: 1.625rem;
 	}
 	.clock {
-		font: 800 1.625rem Rubik, sans-serif;
-		background: rgba(0, 0, 0, 0.25);
+		font: 700 1.375rem var(--body-font);
+		background: var(--bg2);
 		padding: 6px 12px;
 		border-radius: 12px;
 		font-variant-numeric: tabular-nums;
 	}
 	.clock.low {
-		background: #fff;
-		color: #8f1d17;
+		background: var(--danger);
+		color: #fff;
 	}
 	.lobby {
 		text-align: center;
 		justify-items: center;
 	}
 	.code {
-		font: 800 min(3.25rem, 14vw) Rubik, sans-serif;
+		font: 800 min(3rem, 13vw) var(--body-font);
 		letter-spacing: 0.18em;
 		margin: 0;
 	}
@@ -485,28 +485,29 @@
 	}
 	.tabs {
 		position: sticky;
-		top: calc(6px + var(--safe-t));
+		top: calc(8px + var(--safe-t));
 		z-index: 5;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr));
 		gap: 4px;
-		/* solid, so the tab labels stay readable when the bar sits over light prompt cards */
-		background: color-mix(in srgb, var(--bg) 72%, #000);
-		box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+		/* solid, with a ring of page color so cards scroll cleanly under it */
+		background: var(--bg2);
+		box-shadow: 0 0 0 8px var(--bg);
 		padding: 4px;
-		border-radius: 999px;
+		border-radius: 14px;
 	}
 	.tabs button {
 		border: 0;
-		border-radius: 999px;
+		border-radius: 10px;
 		min-height: 44px;
 		background: transparent;
 		color: var(--ink);
-		font: 700 0.9375rem Rubik, sans-serif;
+		font: 600 0.9375rem var(--body-font);
 	}
 	.tabs button[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--accent-ink);
+		background: var(--card);
+		color: var(--card-ink);
+		box-shadow: var(--shadow);
 	}
 	.upcoming {
 		margin: 0;
@@ -529,29 +530,46 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 10px;
+		gap: 12px;
 	}
 	.pcard {
 		width: 100%;
 		text-align: left;
 		border: 0;
-		border-radius: 14px;
-		background: var(--paper);
-		color: #222;
-		padding: 12px 14px;
+		border-radius: var(--radius);
+		background: var(--card);
+		color: var(--card-ink);
+		padding: 16px 20px;
 		display: grid;
-		gap: 6px;
+		gap: 10px;
 		box-shadow: var(--shadow);
 		cursor: pointer;
 		font: inherit;
 	}
 	.pcard.done {
-		background: color-mix(in srgb, var(--paper) 82%, #7ee0a1);
+		box-shadow: inset 0 0 0 1.5px var(--ok), var(--shadow);
 	}
 	.ptext {
-		font-size: 1.1875rem;
-		font-weight: 700;
-		line-height: 1.2;
+		font-size: 1.0625rem;
+		font-weight: 600;
+		line-height: 1.3;
+	}
+	.tag {
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1;
+		padding: 5px 8px;
+		border-radius: 6px;
+		background: var(--bg2);
+		color: var(--card-muted);
+		white-space: nowrap;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.tag.strong {
+		background: var(--accent);
+		color: var(--accent-ink);
 	}
 	.pmeta {
 		display: flex;
@@ -561,10 +579,10 @@
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 18px 14px;
+		gap: 24px 16px;
 	}
 	.reason {
-		margin: 6px 0 0;
+		margin: 8px 0 0;
 		color: var(--muted);
 	}
 	.vote {
@@ -600,12 +618,12 @@
 	.scores td {
 		padding: 12px;
 		text-align: left;
-		border-bottom: 1px solid color-mix(in srgb, var(--card-ink) 10%, transparent);
+		border-bottom: 1px solid var(--line);
 	}
 	.scores tr.me td {
-		background: color-mix(in srgb, var(--accent) 25%, transparent);
+		background: var(--accent-soft);
 	}
 	.hostbar {
-		padding-top: 10px;
+		padding-top: 8px;
 	}
 </style>

@@ -60,14 +60,14 @@
 		<label class="field"><span>Email</span><input type="email" autocomplete="email" bind:value={email} /></label>
 		<button class="btn" onclick={send} disabled={busy || !email.includes('@')}>Email me a sign-in link</button>
 	{:else}
-		<p role="status">Check your email for the sign-in link and tap it. It brings you back here, signed in. Open it on this phone, in this same browser.</p>
+		<p role="status">Check your email and tap the link on this phone, in this browser.</p>
 		{#if showCode}
 			<label class="field"><span>Code from your email</span><input type="text" inputmode="numeric" autocomplete="one-time-code" bind:value={code} /></label>
 			<button class="btn" onclick={verify} disabled={busy || code.trim().length < 6}>Sign in with the code</button>
 		{:else}
-			<button class="btn quiet small" onclick={() => (showCode = true)}>My email has a code instead</button>
+			<button class="btn quiet small" onclick={() => (showCode = true)}>I got a code instead</button>
 		{/if}
-		<button class="btn quiet small" onclick={() => { sent = false; showCode = false; }}>Use another email or send again</button>
+		<button class="btn quiet small" onclick={() => { sent = false; showCode = false; }}>Send again</button>
 	{/if}
 	{#if error}<p class="notice" role="alert">{error}</p>{/if}
 </section>

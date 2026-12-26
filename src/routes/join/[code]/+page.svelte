@@ -60,29 +60,29 @@
 <svelte:head><title>Join {code} · Snap Scramble</title></svelte:head>
 
 <main class="wrap stack">
-	<a class="textlink" href={resolve('/')}>Back to start</a>
+	<a class="textlink" href={resolve('/')}>Back</a>
 	{#if loading}
 		<p>Looking up {code}…</p>
 	{:else if !summary}
 		<h1>No game found</h1>
-		<p class="muted">Check the code with your host. {services.backend === 'mock' ? 'In local mode, games only exist on the phone that created them.' : ''}</p>
+		<p class="muted">Check the code with your host.</p>
 	{:else if already}
 		<h1>{summary.title}</h1>
 		<p>You're already in this game.</p>
 		<a class="btn block" href={resolve('/game/[id]', { id: summary.gameId })}>Continue</a>
 	{:else}
-		<h1>Join {summary.hostNickname}'s hunt</h1>
+		<h1>Join {summary.hostNickname}'s game</h1>
 		<p class="muted">{summary.title} · {occasions.find((o) => o.id === summary!.occasion)?.label} · {ratingLabels[summary.rating]}</p>
 		{#if needsSignIn}
 			<EmailSignIn why="Adult games need every player signed in." onsignedin={() => (needsSignIn = false)} />
 		{:else}
 		<form class="panel stack" onsubmit={join}>
-			<label class="field"><span>Nickname</span><input type="text" maxlength="20" autocomplete="nickname" bind:value={nickname} placeholder="No real names needed" /></label>
-			<div class="field"><span>Your photo look (you can change it later)</span><PresetPicker bind:value={preset} /></div>
+			<label class="field"><span>Your name</span><input type="text" maxlength="20" autocomplete="nickname" bind:value={nickname} placeholder="A nickname is fine" /></label>
+			<div class="field"><span>Photo look</span><PresetPicker bind:value={preset} /></div>
 			{#if adult}
 				<label class="check">
 					<input type="checkbox" bind:checked={consent} />
-					<span>I'm {summary.rating === '21plus' ? '21' : '18'} or older, and I understand every photo in this game is shared with everyone in it. Screenshots can't be blocked.</span>
+					<span>I'm {summary.rating === '21plus' ? '21' : '18'} or older. I know every photo is shared with everyone in this game.</span>
 				</label>
 			{/if}
 			<button class="btn block" type="submit" disabled={!nickname.trim() || joining || (adult && !consent)}>{joining ? 'Joining…' : 'Join game'}</button>

@@ -35,7 +35,7 @@ export async function demoPhoto(label: string, seed: number, size = 800): Promis
 	ctx.lineTo(0, size);
 	ctx.fill();
 	ctx.fillStyle = 'rgba(255,255,255,0.92)';
-	ctx.font = `700 ${Math.round(size * 0.05)}px Rubik, system-ui, sans-serif`;
+	ctx.font = `700 ${Math.round(size * 0.05)}px Inter, system-ui, sans-serif`;
 	ctx.textAlign = 'center';
 	const words = label.split(' ');
 	const lines: string[] = [];
@@ -48,7 +48,7 @@ export async function demoPhoto(label: string, seed: number, size = 800): Promis
 	}
 	if (cur.trim()) lines.push(cur.trim());
 	lines.slice(0, 3).forEach((l, i) => ctx.fillText(l, size / 2, size * 0.8 + i * size * 0.065));
-	ctx.font = `500 ${Math.round(size * 0.032)}px Rubik, system-ui, sans-serif`;
+	ctx.font = `500 ${Math.round(size * 0.032)}px Inter, system-ui, sans-serif`;
 	ctx.fillText('demo photo', size / 2, size * 0.96);
 	const image = await canvasToBlob(c);
 	const judge = c.toDataURL('image/jpeg', 0.6).split(',')[1] ?? '';

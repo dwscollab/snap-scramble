@@ -48,7 +48,7 @@
 {#if session.loading}
 	<main class="wrap"><p>Developing the prints…</p></main>
 {:else if !s || !game}
-	<main class="wrap stack"><h1>Recap not found</h1><a class="btn" href={resolve('/')}>Back to start</a></main>
+	<main class="wrap stack"><h1>Recap not found</h1><a class="btn" href={resolve('/')}>Home</a></main>
 {:else}
 	<main class="wrap stack">
 		<p class="muted small">{game.title}{minutes ? ` · ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : ''} · {passed.length} photos</p>
@@ -69,7 +69,7 @@
 			<section class="panel">
 				<p class="muted small">{getCharacter(game.characterId).name}</p>
 				{#each recapLines as l (l.id)}<p class="line">{l.text}</p>{/each}
-				{#if game.occasion === 'night_out' || game.rating === '21plus'}<p><strong>Ride home first.</strong> Book a ride or pick a driver before anyone heads out.</p>{/if}
+				{#if game.occasion === 'night_out' || game.rating === '21plus'}<p><strong>Ride home first.</strong> Book a ride or pick a driver.</p>{/if}
 			</section>
 		{/if}
 
@@ -82,8 +82,8 @@
 
 		<section class="stack">
 			<div class="spread">
-				<h2>The table</h2>
-				<label class="check small"><input type="checkbox" bind:checked={showOriginal} /> <span>Show without filters</span></label>
+				<h2>All photos</h2>
+				<label class="check small"><input type="checkbox" bind:checked={showOriginal} /> <span>Originals</span></label>
 			</div>
 			<div class="table">
 				{#each passed as p (p.id)}
@@ -97,14 +97,13 @@
 			<MapView photos={passed} sensitiveFor={blurFor} destination={game.destination} route={game.route} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
 		</section>
 
-		<p class="muted small">Photos stay private to this game. In the full version, players who opt in get a private gallery link by email, and games are deleted after a year.</p>
 		<a class="btn block" href={resolve('/')}>Play again</a>
 	</main>
 
 	{#if open}
 		<div class="viewer" role="dialog" aria-modal="true" aria-label="Photo">
 			<InstantPrint src={session.url(open, showOriginal)} caption={session.promptText(open.promptId)} by={session.nickname(open.playerId)} stamp={open.placeName ?? ''} width="min(86vw, 420px)" sensitive={photoView(open, game, session.playerId, session.isHost) === 'blur'} />
-			<p class="small">Press and hold the photo to save it.</p>
+			<p class="small">Press and hold to save.</p>
 			<button class="btn" onclick={() => (open = null)} {@attach (el) => el.focus()}>Close</button>
 		</div>
 	{/if}
@@ -114,17 +113,18 @@
 	.podium {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 8px;
+		gap: 12px;
 		align-items: end;
 	}
 	.place {
 		overflow-wrap: anywhere;
 		background: var(--card);
 		color: var(--card-ink);
-		border-radius: 14px;
-		padding: 12px 8px;
+		border-radius: var(--radius);
+		padding: 16px 8px;
 		display: grid;
-		gap: 2px;
+		gap: 4px;
+		box-shadow: var(--shadow);
 		text-align: center;
 	}
 	.place.p1 {
@@ -140,12 +140,12 @@
 		order: 3;
 	}
 	.n {
-		font: 800 1.75rem Rubik, sans-serif;
+		font: 400 2rem var(--display-font);
 	}
 	.line {
-		font-size: 1.1875rem;
-		font-weight: 600;
-		margin: 0 0 6px;
+		font-size: 1.0625rem;
+		font-weight: 500;
+		margin: 0 0 8px;
 	}
 	.center {
 		justify-items: center;
@@ -154,12 +154,7 @@
 	.table {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 22px 16px;
-		padding: 18px 12px;
-		border-radius: var(--radius);
-		background:
-			repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0 2px, transparent 2px 40px),
-			color-mix(in srgb, #8a5a35 70%, var(--bg));
+		gap: 24px 16px;
 	}
 	.viewer {
 		position: fixed;
@@ -169,7 +164,7 @@
 		display: grid;
 		place-items: center;
 		align-content: center;
-		gap: 14px;
+		gap: 16px;
 		padding: 20px;
 		color: #fff;
 	}

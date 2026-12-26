@@ -13,7 +13,6 @@
 	import { makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
 	import { assignWaves } from '$lib/game/waves';
-	import { venueName } from '$lib/game/venue';
 	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, TripRoute } from '$lib/game/types';
 	import { ai } from '$lib/services/ai';
 	import { backend, me } from '$lib/services/backend';
@@ -228,32 +227,31 @@
 <svelte:head><title>Set up a hunt · Snap Scramble</title></svelte:head>
 
 <main class="wrap stack">
-	<a class="textlink" href={resolve('/')}>Back to start</a>
-	<h1>Set up a hunt</h1>
+	<a class="textlink" href={resolve('/')}>Back</a>
+	<h1>New game</h1>
 
 	{#if services.backend === 'supabase' && signedIn === false}
-		<EmailSignIn why="Hosts sign in with their email once, and this phone stays signed in for 30 days so you can host as many games as you like. Players join as guests." onsignedin={() => (signedIn = true)} />
+		<EmailSignIn why="Hosts sign in once by email. Players join as guests." onsignedin={() => (signedIn = true)} />
 	{:else if signedIn !== null}
 		<section class="panel stack">
-			<label class="field"><span>Your nickname</span><input type="text" maxlength="20" autocomplete="nickname" placeholder="Captain" bind:value={nickname} /></label>
-			<div class="field"><span>Your photo look</span><PresetPicker bind:value={preset} /></div>
+			<label class="field"><span>Your name</span><input type="text" maxlength="20" autocomplete="nickname" placeholder="Captain" bind:value={nickname} /></label>
+			<div class="field"><span>Photo look</span><PresetPicker bind:value={preset} /></div>
 		</section>
 
 		<section class="panel stack">
-			<h2>What's the occasion?</h2>
+			<h2>Occasion</h2>
 			<div class="chips">
 				{#each occasions as o (o.id)}
 					<button class="chip" aria-pressed={occasion === o.id} disabled={!o.available} onclick={() => pickOccasion(o.id)}>{o.label}{o.available ? '' : ' (soon)'}</button>
 				{/each}
 			</div>
-			<p class="muted small">{occasions.find((o) => o.id === occasion)?.blurb}</p>
-			<label class="field"><span>Name this hunt</span><input type="text" maxlength="60" placeholder={settings.title} bind:value={title} /></label>
+			<label class="field"><span>Game name</span><input type="text" maxlength="60" placeholder={settings.title} bind:value={title} /></label>
 			{#if occasion === 'road_trip'}
-				<form class="stack" onsubmit={(e) => searchPlace(e, 'start')}>
-					<label class="field"><span>Starting from</span>
+				<form class="searchrow" onsubmit={(e) => searchPlace(e, 'start')}>
+					<label class="field"><span>Start</span>
 						<input type="search" placeholder="Home, a town or an address" bind:value={startQuery} />
 					</label>
-					<button class="btn small quiet" type="submit">Find start</button>
+					<button class="btn small quiet" type="submit">Search</button>
 				</form>
 				{#if startResults.length > 1 || (services.geo !== 'mock' && startResults.length)}
 					<div class="chips">
@@ -264,11 +262,11 @@
 				{/if}
 				{#if start}<p class="small">Start: <strong>{start.name}</strong> <button class="btn small quiet" onclick={() => (start = null)} aria-label="Clear the start">Clear</button></p>{/if}
 
-				<form class="stack" onsubmit={searchDest}>
-					<label class="field"><span>Where are you headed? (place prompts count near there)</span>
+				<form class="searchrow" onsubmit={searchDest}>
+					<label class="field"><span>Destination</span>
 						<input type="search" placeholder="Arena, stadium or town" bind:value={destQuery} />
 					</label>
-					<button class="btn small quiet" type="submit">Find it</button>
+					<button class="btn small quiet" type="submit">Search</button>
 				</form>
 				{#if destResults.length > 1 || (services.geo !== 'mock' && destResults.length)}
 					<div class="chips">
@@ -280,8 +278,8 @@
 				{#if destination}<p class="small">Destination: <strong>{destination.name}</strong> <button class="btn small quiet" onclick={() => (destination = null)} aria-label="Clear the destination">Clear</button></p>{/if}
 
 				{#if stops.length < 3}
-					<form class="stack" onsubmit={(e) => searchPlace(e, 'stop')}>
-						<label class="field"><span>Stops on the way (optional, up to 3)</span>
+					<form class="searchrow" onsubmit={(e) => searchPlace(e, 'stop')}>
+						<label class="field"><span>Stops (optional, up to 3)</span>
 							<input type="search" placeholder="Lunch spot, a friend's town" bind:value={stopQuery} />
 						</label>
 						<button class="btn small quiet" type="submit" disabled={!stopQuery.trim()}>Add stop</button>
@@ -306,7 +304,7 @@
 					<button class="btn small" onclick={planDrive} disabled={!start || !destination || planning}>
 						{planning ? 'Planning the drive…' : route ? 'Plan the drive again' : 'Plan the drive'}
 					</button>
-					{#if !start || !destination}<p class="muted small">Add where you start and where you're headed to get prompts at towns and landmarks along the way. They open as you get close.</p>{/if}
+					{#if !start || !destination}<p class="muted small">Add a start and destination for prompts along the drive.</p>{/if}
 					{#if route}
 						<p class="small" role="status">
 							About {milesLabel(route.distanceKm)}, {durationLabel(route.durationMin)}.
@@ -327,11 +325,11 @@
 					{#if routeNote}<p class="notice" role="status">{routeNote}</p>{/if}
 				</div>
 			{:else if occasion === 'night_out' || occasion === 'party'}
-				<form class="stack" onsubmit={searchDest}>
-					<label class="field"><span>{occasion === 'night_out' ? 'Where are you going? (a bar, venue or neighborhood)' : 'Where is the party? (optional)'}</span>
+				<form class="searchrow" onsubmit={searchDest}>
+					<label class="field"><span>{occasion === 'night_out' ? 'Where to?' : 'Where? (optional)'}</span>
 						<input type="search" placeholder={occasion === 'night_out' ? 'Bar name or neighborhood' : 'Venue, house or neighborhood'} bind:value={destQuery} />
 					</label>
-					<button class="btn small quiet" type="submit">Find it</button>
+					<button class="btn small quiet" type="submit">Search</button>
 				</form>
 				{#if destResults.length > 1 || (services.geo !== 'mock' && destResults.length)}
 					<div class="chips">
@@ -342,13 +340,12 @@
 				{/if}
 				{#if destination}
 					<p class="small">Tonight: <strong>{destination.name}</strong>{destination.kind ? ` (${destination.kind.toLowerCase()})` : ''} <button class="btn small quiet" onclick={() => (destination = null)} aria-label="Clear the place">Clear</button></p>
-					<p class="muted small">A few prompts will be set at {venueName(destination.name)}: its sign, walls, menu and staff.</p>
 				{/if}
 			{/if}
 		</section>
 
 		<section class="panel stack">
-			<h2>Rating and categories</h2>
+			<h2>Rating</h2>
 			<div class="chips">
 				{#each ratings as r (r)}
 					<button class="chip" aria-pressed={rating === r} onclick={() => pickRating(r)}>{ratingLabels[r]}</button>
@@ -357,7 +354,7 @@
 			{#if adult}
 				<label class="check">
 					<input type="checkbox" bind:checked={adultOk} />
-					<span>I'm {rating === '21plus' ? '21' : '18'} or older and this game is for adults only. Every player will confirm their own age and that all photos are shared with everyone in the game.</span>
+					<span>I'm {rating === '21plus' ? '21' : '18'} or older. Each player confirms their own age before joining.</span>
 				</label>
 			{/if}
 			<div class="chips">
@@ -368,11 +365,11 @@
 		</section>
 
 		<section class="panel stack">
-			<h2>How it plays</h2>
+			<h2>Gameplay</h2>
 			{#if occasion === 'night_out' || occasion === 'party'}
 				<label class="check">
 					<input type="checkbox" checked={allNight} onchange={(e) => setAllNight(e.currentTarget.checked)} />
-					<span>All night: {tuning.allNight.firstWave} prompts to start, then {tuning.allNight.waveSize} new ones every {tuning.allNight.waveMinutes} minutes, and the last wave counts double</span>
+					<span>All night: new prompts every {tuning.allNight.waveMinutes} min, last wave double</span>
 				</label>
 			{/if}
 			<div class="field"><span>Prompts</span>
@@ -380,20 +377,20 @@
 			</div>
 			<div class="field"><span>Timer</span>
 				{#if allNight}
-					<p class="muted small">No timer: the host ends it when the night ends.</p>
+					<p class="muted small">No timer. You end it.</p>
 				{:else}
 					<div class="chips">{#each tuning.timerChoices as t (String(t))}<button class="chip" aria-pressed={timerMinutes === t} onclick={() => (timerMinutes = t)}>{t ? `${t} min` : 'No timer'}</button>{/each}</div>
 				{/if}
 			</div>
 			<div class="field"><span>Judging</span>
 				<div class="chips">
-					<button class="chip" aria-pressed={judging === 'ai_votes'} onclick={() => (judging = 'ai_votes')}>AI, then votes if unsure</button>
-					<button class="chip" aria-pressed={judging === 'votes'} onclick={() => (judging = 'votes')}>Vote on every photo</button>
+					<button class="chip" aria-pressed={judging === 'ai_votes'} onclick={() => (judging = 'ai_votes')}>AI, then vote</button>
+					<button class="chip" aria-pressed={judging === 'votes'} onclick={() => (judging = 'votes')}>Group votes</button>
 					<button class="chip" aria-pressed={judging === 'ai_only'} onclick={() => (judging = 'ai_only')}>AI only</button>
 				</div>
 			</div>
-			<label class="check"><input type="checkbox" bind:checked={hostPlays} /><span>I'm playing too (off: I just run the game and make the calls)</span></label>
-			<div class="field"><span>Host character</span>
+			<label class="check"><input type="checkbox" bind:checked={hostPlays} /><span>I'm playing too</span></label>
+			<div class="field"><span>Host</span>
 				<div class="chips">{#each cast as c (c.id)}<button class="chip" aria-pressed={characterId === c.id} onclick={() => (characterId = c.id)}>{c.name}</button>{/each}</div>
 				<p class="muted small">{cast.find((c) => c.id === characterId)?.role}</p>
 			</div>
@@ -404,14 +401,22 @@
 				<h2>Prompts ({prompts.length})</h2>
 				<button class="btn small quiet" onclick={draftWithAi} disabled={drafting}>{drafting ? 'Drafting…' : services.ai === 'server' ? 'Fresh ideas from AI' : 'Shuffle'}</button>
 			</div>
-			{#if draftSource === 'ai'}<p class="muted small">Some of these are new AI prompts.</p>{/if}
 			<ol class="plist">
 				{#each shown as p (p.id)}
 					<li>
-						<span class="ptext">{p.text}{#if isRoutePrompt(p)}<span class="badge">on the drive, opens near {p.place?.name}</span>{:else if p.place}<span class="badge">near {p.place.name}</span>{/if}{#if p.placeholder}<span class="badge">placeholder</span>{/if}{#if p.lastCall}<span class="badge">last call, double</span>{:else if (p.wave ?? 0) > 0}<span class="badge">wave {(p.wave ?? 0) + 1}</span>{/if}</span>
+						<div class="pbody">
+							<span class="ptext">{p.text}</span>
+							{#if isRoutePrompt(p) || p.place || p.placeholder || p.lastCall || (p.wave ?? 0) > 0}
+								<span class="tags">
+									{#if isRoutePrompt(p)}<span class="tag">Drive · {p.place?.name}</span>{:else if p.place}<span class="tag">Near {p.place.name}</span>{/if}
+									{#if p.placeholder}<span class="tag">Placeholder</span>{/if}
+									{#if p.lastCall}<span class="tag">Last call · 2×</span>{:else if (p.wave ?? 0) > 0}<span class="tag">Wave {(p.wave ?? 0) + 1}</span>{/if}
+								</span>
+							{/if}
+						</div>
 						<span class="pmeta">{p.points}</span>
-						<button class="btn small quiet" onclick={() => swap(p.id)} aria-label="Swap {p.text}">Swap</button>
-						<button class="btn small quiet" onclick={() => remove(p.id)} aria-label="Remove {p.text}"><span aria-hidden="true">✕</span></button>
+						<button class="icon" onclick={() => swap(p.id)} aria-label="Swap {p.text}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 13a8 8 0 0 0 14.6 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M5 3v4h4M19 21v-4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+						<button class="icon" onclick={() => remove(p.id)} aria-label="Remove {p.text}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
 					</li>
 				{/each}
 			</ol>
@@ -425,7 +430,7 @@
 		{#if createError}<p class="notice" role="alert">{createError}</p>{/if}
 		<div class="sticky">
 			<button class="btn block big" onclick={create} disabled={!canCreate || creating}>
-				{creating ? 'Creating…' : !nickname.trim() ? 'Add your nickname to continue' : adult && !adultOk ? 'Confirm the adult game first' : 'Create game'}
+				{creating ? 'Creating…' : !nickname.trim() ? 'Add your name to continue' : adult && !adultOk ? 'Confirm your age first' : 'Create game'}
 			</button>
 		</div>
 	{/if}
@@ -436,42 +441,85 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		display: grid;
-		gap: 6px;
 	}
 	.plist li {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto auto auto;
-		gap: 6px;
+		gap: 4px;
 		align-items: center;
-		padding: 6px 0;
-		border-bottom: 1px solid color-mix(in srgb, var(--card-ink) 10%, transparent);
+		padding: 12px 0;
+		border-bottom: 1px solid var(--line);
 	}
-	.ptext .badge {
-		margin-left: 6px;
+	.plist li:first-child {
+		padding-top: 0;
+	}
+	.pbody {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding-right: 8px;
+	}
+	.ptext {
+		line-height: 1.35;
+	}
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.tag {
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1;
+		padding: 5px 8px;
+		border-radius: 6px;
+		background: var(--bg2);
+		color: var(--card-muted);
+		white-space: nowrap;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.pmeta {
 		font-weight: 700;
 		color: var(--card-muted);
 		font-size: 0.875rem;
+		min-width: 2ch;
+		text-align: right;
+		padding-right: 4px;
+	}
+	.icon {
+		width: 44px;
+		height: 44px;
+		border: 0;
+		border-radius: 12px;
+		background: transparent;
+		color: var(--card-muted);
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+	}
+	.icon:hover {
+		background: var(--bg2);
+		color: var(--card-ink);
 	}
 	.plain {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 		display: grid;
-		gap: 4px;
+		gap: 8px;
 	}
 	.route {
-		border-top: 1px solid color-mix(in srgb, var(--card-ink) 12%, transparent);
-		padding-top: 12px;
+		border-top: 1px solid var(--line);
+		padding-top: 16px;
 	}
 	.spots {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 		display: grid;
-		gap: 4px;
+		gap: 8px;
 	}
 	.spots li {
 		display: grid;
@@ -482,9 +530,18 @@
 	.nowrap {
 		flex-wrap: nowrap;
 	}
+	.searchrow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 8px;
+		align-items: end;
+	}
+	.searchrow .btn {
+		min-height: 48px;
+	}
 	.big {
-		min-height: 60px;
-		font-size: 1.1875rem;
+		min-height: 56px;
+		font-size: 1.0625rem;
 	}
 	.sticky {
 		padding-bottom: var(--safe-b);

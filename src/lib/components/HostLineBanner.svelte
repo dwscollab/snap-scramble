@@ -18,11 +18,11 @@
 <style>
 	.host {
 		display: flex;
-		gap: 10px;
+		gap: 12px;
 		align-items: flex-start;
-		background: rgba(0, 0, 0, 0.22);
-		border-radius: 16px;
-		padding: 10px 12px;
+		background: var(--bg2);
+		border-radius: var(--radius);
+		padding: 12px 16px;
 	}
 	.avatar {
 		flex: none;

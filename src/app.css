@@ -1,65 +1,66 @@
-/* Snap Scramble: instant-film prints on a bold occasion background.
-   Themes: road (default), party, night, and the After Dark prototype theme. */
+/* Snap Scramble: two looks.
+   Paper (default): cool gray-white, ink navy, one cobalt accent, Inter.
+   Midnight (After Dark): dark plum, champagne accent, DM Serif Display over Manrope.
+   Instant prints keep their warm paper in both. */
 :root {
 	color-scheme: light;
-	--bg: #0f5257;
-	--bg2: #0b3f43;
-	--ink: #fffaf0;
-	--muted: #cfe6e3;
-	--card: #fffaf0;
-	--card-ink: #1d2a2b;
-	--card-muted: #4f5d5e;
-	--line: rgba(255, 255, 255, 0.18);
-	--accent: #ffb238;
-	--accent-ink: #2a1800;
-	--danger: #b3261e;
-	--ok: #7ee0a1;
-	--paper: #fbf8f1;
+	--bg: #f4f5f8;
+	--bg2: #e9ebf1;
+	--ink: #0f1630;
+	--muted: #575e72;
+	--card: #ffffff;
+	--card-ink: #0f1630;
+	--card-muted: #575e72;
+	--line: #d8dbe4;
+	--accent: #2e55f0;
+	--accent-ink: #ffffff;
+	--accent-soft: #e4eafe;
+	--danger: #c0262d;
+	--ok: #127a5d;
+	--paper: #fbfaf7;
 	--paper-ink: #2b2b2b;
 	--paper-muted: #5c554c;
-	--field-bg: #f3efe6;
-	--field-line: #7d8a8b;
-	--off-bg: #e4ded2;
-	--off-ink: #45403a;
-	--off-line: #6b6458;
-	--radius: 18px;
-	--shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+	--field-bg: #ffffff;
+	--field-line: #868da0;
+	--off-bg: #e6e8ee;
+	--off-ink: #4a5063;
+	--off-line: #6e7587;
+	--radius: 16px;
+	--shadow: 0 1px 2px rgba(15, 22, 48, 0.06), 0 6px 20px rgba(15, 22, 48, 0.06);
 	--safe-b: env(safe-area-inset-bottom, 0px);
 	--safe-t: env(safe-area-inset-top, 0px);
-	font-family: Rubik, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-:root[data-theme='party'] {
-	--bg: #b3261e;
-	--bg2: #8f1d17;
-	--muted: #ffe0db;
-	--accent: #ffd23f;
-	--accent-ink: #2a1d00;
-	--line: rgba(255, 255, 255, 0.22);
-}
-:root[data-theme='night'] {
-	--bg: #1f2547;
-	--bg2: #171c38;
-	--muted: #c7cbe8;
-	--accent: #ffb238;
+	--body-font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--display-font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--display-weight: 800;
+	--display-spacing: -0.03em;
+	font-family: var(--body-font);
 }
 :root[data-afterdark='on'] {
 	color-scheme: dark;
-	--bg: #0d0b10;
-	--bg2: #17131c;
-	--ink: #f4eef8;
-	--muted: #b9adc6;
-	--card: #1f1a26;
-	--card-ink: #f4eef8;
-	--card-muted: #b9adc6;
-	--line: rgba(255, 255, 255, 0.14);
-	--accent: #ff4fa3;
-	--accent-ink: #1a0010;
+	--bg: #170e1b;
+	--bg2: #1f1424;
+	--ink: #f2ebf3;
+	--muted: #b8aabd;
+	--card: #241729;
+	--card-ink: #f2ebf3;
+	--card-muted: #b8aabd;
+	--line: #3b2b44;
+	--accent: #e9cb9c;
+	--accent-ink: #170e1b;
+	--accent-soft: #33243a;
+	--danger: #c4363f;
+	--ok: #8fd8b0;
 	--paper: #f3efe8;
-	--field-bg: #2a2432;
-	--field-line: #8f8499;
-	--off-bg: #2f2836;
-	--off-ink: #d9d0e3;
-	--off-line: #7c7088;
+	--field-bg: #170e1b;
+	--field-line: #85738d;
+	--off-bg: #2e2034;
+	--off-ink: #cfc3d4;
+	--off-line: #85738d;
+	--shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+	--body-font: Manrope, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--display-font: 'DM Serif Display', Georgia, serif;
+	--display-weight: 400;
+	--display-spacing: 0;
 }
 
 * {
@@ -87,7 +88,7 @@ body {
 	overflow-x: clip;
 }
 body {
-	font-family: Rubik, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	font-family: var(--body-font);
 	font-size: 1.0625rem;
 	min-height: 100dvh;
 	/* Flat ground so every text color has one known background (AA checked in contrast.test.ts). */
@@ -96,13 +97,19 @@ body {
 h1,
 h2,
 h3 {
-	line-height: 1.05;
+	line-height: 1.08;
 	margin: 0 0 0.4em;
-	font-weight: 800;
-	letter-spacing: -0.01em;
+	font-family: var(--display-font);
+	font-weight: var(--display-weight);
+	letter-spacing: var(--display-spacing);
+}
+h3 {
+	font-family: var(--body-font);
+	font-weight: 700;
+	letter-spacing: 0;
 }
 h1 {
-	font-size: clamp(2.125rem, 9vw, 3.25rem);
+	font-size: clamp(2rem, 8.5vw, 2.75rem);
 }
 h2 {
 	font-size: 1.5rem;
@@ -111,7 +118,11 @@ h3 {
 	font-size: 1.1875rem;
 }
 p {
-	margin: 0 0 0.8em;
+	margin: 0 0 12px;
+}
+.stack > p,
+p:last-child {
+	margin-bottom: 0;
 }
 a {
 	color: inherit;
@@ -125,14 +136,18 @@ a {
 .wrap {
 	max-width: 640px;
 	margin: 0 auto;
-	padding: calc(16px + var(--safe-t)) 16px calc(110px + var(--safe-b));
+	padding: calc(24px + var(--safe-t)) 20px calc(110px + var(--safe-b));
 }
+/* One spacing scale everywhere: 4, 8, 12, 16, 24, 32. */
 .stack > * + * {
-	margin-top: 12px;
+	margin-top: 16px;
+}
+.stack.tight > * + * {
+	margin-top: 8px;
 }
 .row {
 	display: flex;
-	gap: 10px;
+	gap: 12px;
 	align-items: center;
 	flex-wrap: wrap;
 }
@@ -140,18 +155,18 @@ a {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
-	gap: 10px;
+	gap: 12px;
 }
 .panel {
 	background: var(--card);
 	color: var(--card-ink);
 	border-radius: var(--radius);
-	padding: 16px;
+	padding: 20px;
 	box-shadow: var(--shadow);
 }
 .panel .notice,
 .on-card .notice {
-	background: var(--field-bg);
+	background: var(--bg2);
 	color: var(--card-ink);
 }
 .panel .muted,
@@ -161,10 +176,10 @@ a {
 .btn {
 	appearance: none;
 	border: 0;
-	border-radius: 999px;
-	min-height: 48px;
+	border-radius: 14px;
+	min-height: 50px;
 	padding: 12px 22px;
-	font: 700 1.0625rem/1.1 Rubik, system-ui, sans-serif;
+	font: 700 1.0625rem/1.1 var(--body-font);
 	background: var(--accent);
 	color: var(--accent-ink);
 	cursor: pointer;
@@ -178,16 +193,15 @@ a {
 .btn.ghost {
 	background: transparent;
 	color: inherit;
-	box-shadow: inset 0 0 0 2px currentColor;
+	box-shadow: inset 0 0 0 1.5px currentColor;
 }
 .btn.quiet {
-	background: color-mix(in srgb, currentColor 12%, transparent);
+	background: color-mix(in srgb, currentColor 9%, transparent);
 	color: inherit;
 }
 .btn.danger {
 	background: var(--danger);
 	color: #fff;
-	box-shadow: inset 0 0 0 2px #fff;
 }
 .btn.block {
 	width: 100%;
@@ -213,9 +227,8 @@ a {
 /* Two-tone focus ring: visible on cream cards, dark grounds and the accent. */
 :focus-visible,
 label:has(> input.sr-only:focus-visible) {
-	outline: 3px solid #fff;
+	outline: 3px solid var(--accent);
 	outline-offset: 2px;
-	box-shadow: 0 0 0 6px #111;
 }
 input[type='text'],
 input[type='email'],
@@ -223,10 +236,10 @@ input[type='search'],
 textarea,
 select {
 	width: 100%;
-	font: 500 1.0625rem Rubik, system-ui, sans-serif;
+	font: 500 1.0625rem var(--body-font);
 	padding: 12px 14px;
 	border-radius: 12px;
-	border: 2px solid var(--field-line);
+	border: 1.5px solid var(--field-line);
 	background: var(--field-bg);
 	color: var(--card-ink);
 	min-height: 48px;
@@ -242,7 +255,7 @@ select {
 }
 .field > span {
 	display: block;
-	margin-bottom: 6px;
+	margin-bottom: 8px;
 }
 .chips {
 	display: flex;
@@ -250,12 +263,12 @@ select {
 	gap: 8px;
 }
 .chip {
-	border: 2px solid var(--field-line);
+	border: 1.5px solid var(--field-line);
 	background: transparent;
 	color: inherit;
 	border-radius: 999px;
 	padding: 8px 14px;
-	font: 600 0.9375rem Rubik, system-ui, sans-serif;
+	font: 600 0.9375rem var(--body-font);
 	min-height: 44px;
 	min-width: 44px;
 	cursor: pointer;
@@ -284,10 +297,10 @@ select {
 	color: var(--accent-ink);
 }
 .notice {
-	border-radius: 14px;
+	border-radius: 12px;
 	padding: 12px 14px;
-	border-left: 5px solid var(--accent);
-	background: rgba(0, 0, 0, 0.3);
+	background: var(--bg2);
+	color: var(--ink);
 	font-size: 0.9375rem;
 }
 .hand {

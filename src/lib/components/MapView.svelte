@@ -117,7 +117,8 @@
 		for (const p of list) {
 			const el = document.createElement('div');
 			el.className = 'gpin';
-			el.style.cssText = 'width:22px;height:22px;border-radius:50%;background:#ffb238;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)';
+			const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2e55f0';
+			el.style.cssText = `width:22px;height:22px;border-radius:50%;background:${accent};border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)`;
 			const m = new google.maps.marker.AdvancedMarkerElement({ map: gMap, position: p.location!, content: el, title: captionFor(p), gmpClickable: true });
 			m.addListener('gmp-click', () => (selected = p));
 			gMarkers.push(m);
@@ -127,7 +128,7 @@
 		gRoad?.setMap(null);
 		gRoad = null;
 		if (road.length > 1) {
-			gRoad = new google.maps.Polyline({ map: gMap, path: road, strokeColor: '#1f6f78', strokeOpacity: 0.75, strokeWeight: 5, clickable: false });
+			gRoad = new google.maps.Polyline({ map: gMap, path: road, strokeColor: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2e55f0', strokeOpacity: 0.75, strokeWeight: 5, clickable: false });
 			for (const p of road) b.extend(p);
 		}
 		if (!b.isEmpty()) gMap.fitBounds(b, 48);
@@ -192,7 +193,7 @@
 		position: relative;
 		border-radius: var(--radius);
 		overflow: hidden;
-		background: color-mix(in srgb, var(--bg2) 80%, #000);
+		background: var(--bg2);
 		color: var(--ink);
 	}
 	.g,

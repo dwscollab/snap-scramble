@@ -95,7 +95,7 @@
 		place-items: center;
 		padding: 12px;
 		text-align: center;
-		font: 700 0.9375rem Rubik, sans-serif;
+		font: 700 0.9375rem var(--body-font);
 		color: #fff;
 		background: rgba(0, 0, 0, 0.55);
 		border: 0;

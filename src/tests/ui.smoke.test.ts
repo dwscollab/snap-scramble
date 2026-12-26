@@ -44,7 +44,7 @@ describe('screens', () => {
 		const Setup = (await import('../routes/host/new/+page.svelte')).default;
 		const setup = mount(Setup, { target: document.body });
 		await settle(100);
-		expect(document.body.textContent).toContain('Set up a hunt');
+		expect(document.body.textContent).toContain('New game');
 		expect(document.body.textContent).toContain('Road trip');
 		// adult ratings are hidden without After Dark
 		expect(document.body.textContent).not.toContain('18+');
@@ -99,7 +99,7 @@ describe('screens', () => {
 			await settle();
 		}
 		expect(document.querySelector('.scores')).not.toBeNull();
-		button(document.body, 'End the hunt and vote favorites').click();
+		button(document.body, 'End the game').click();
 		await settle(200);
 		expect(document.body.textContent).toContain('Pick your favorites');
 		button(document.body, 'Show the recap').click();
@@ -134,7 +134,7 @@ describe('screens', () => {
 		nick.value = 'Host';
 		nick.dispatchEvent(new Event('input', { bubbles: true }));
 		await settle();
-		expect(button(document.body, /Confirm the adult game first/).disabled).toBe(true);
+		expect(button(document.body, /Confirm your age first/).disabled).toBe(true);
 		unmount(setup);
 		ui.leaveAfterDark();
 	});

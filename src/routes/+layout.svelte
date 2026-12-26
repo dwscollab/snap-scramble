@@ -25,7 +25,7 @@
 
 {#if isMock}
 	<aside class="demo-strip" aria-label="Demo mode">
-		{demoBuild ? 'Demo' : 'Local mode'}: everything stays on this phone. Add demo players to try votes and the leaderboard.
+		{demoBuild ? 'Demo' : 'Local mode'}: everything stays on this phone.
 	</aside>
 {/if}
 
@@ -37,7 +37,7 @@
 		font-size: 0.8125rem;
 		padding: calc(6px + var(--safe-t)) 14px 6px;
 		text-align: center;
-		background: rgba(0, 0, 0, 0.25);
+		background: var(--bg2);
 		color: var(--muted);
 	}
 </style>
