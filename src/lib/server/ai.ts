@@ -235,6 +235,8 @@ export function readsWell(text: string, settings: Pick<GameSettings, 'occasion'>
 	if (/\b(permission|consent|with their (ok|okay|blessing)|knowing(ly)?)\b/i.test(text)) return false;
 	if ((text.match(/,/g) ?? []).length > 1) return false;
 	if (/typed caption/i.test(text)) return false;
+	// "the dashboard, staged as a crime scene": an object dressed up as an abstract scene, with nothing to find or do
+	if (/\b(staged|styled|dressed up|decorated|set up|arranged)\s+(as|like|into)\b/i.test(text)) return false;
 	if (/\bcaption\b/i.test(text) && captionsSoFar >= 2) return false;
 	if (settings.occasion === 'road_trip' && /\b(bartender|barista|bar|pub|cocktails?|beer|wine|shots?|drinks?|drunk|tipsy|booze|tequila|vodka)\b/i.test(text)) return false;
 	if (settings.occasion === 'solo' && /\b(crew|team|teammates?)\b/i.test(text)) return false;
@@ -339,6 +341,10 @@ How a good prompt reads:
 - It fits the setting you're given. Use only what is really there for that occasion: a road trip has a car,
   passengers, gas stations, diners, rest stops, billboards and roadside oddities, but no bartender or barista.
 - Plain, natural English that reads well out loud.
+- Doable and judgeable: name something concrete players can find, point at or do with what's really around them
+  (in the car, out the window or at a stop on a road trip), with no props they wouldn't have. Someone looking only at
+  the photo must be able to tell whether it was done. People posing is fine ("two passengers recreating a movie
+  poster"); asking players to dress up an object as an abstract scene is not ("the dashboard, staged as a crime scene").
 - Never write permission or consent wording ("with permission", "with their OK", "knowingly"). When other people
   are in the shot, set involves_people true; the app shows an "Ask first" tag.
 - Captions: the app lets a player type a caption onto the photo. Use one only when the joke needs words, at most two
@@ -357,6 +363,8 @@ Bad: "A bartender-style toast with a roadside flower, with the nearest barista's
   (mixes settings, adds permission wording and a caption nobody needs)
 Bad: "A hubcap reflecting a teammate's smirk, taken with their permission, typed caption as their alibi"
   (three ideas in one sentence)
+Bad: "The dashboard, staged as the scene of a very suspicious crime" (nothing to find or do; needs props)
+Bad: "Your car's cup holder, styled as the most risque centerpiece in the world" (vague; a judge can't tell)
 
 Ratings: rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.
 21plus: anything goes in the wording: raunchy, filthy, explicit sexual humor and innuendo, bold dares between

@@ -7,6 +7,11 @@ describe('AI prompts that read well', () => {
 		expect(readsWell("A bartender-style toast with a roadside flower, with the nearest barista's knowing permission, typed caption", road, 0)).toBe(false);
 		expect(readsWell("A hubcap reflecting a teammate's smirk, taken with their permission, typed caption as their alibi", road, 0)).toBe(false);
 	});
+	it('drops vague staged-object prompts but keeps people posing', () => {
+		expect(readsWell('The dashboard, staged as the scene of a very suspicious crime', road, 0)).toBe(false);
+		expect(readsWell("Your car's cup holder, styled as the most risque centerpiece in the world", road, 0)).toBe(false);
+		expect(readsWell('Your crew posed as the cast of a steamy road movie, at a stop', road, 0)).toBe(true);
+	});
 	it('keeps clear ones and limits captions to two', () => {
 		expect(readsWell('A billboard that sounds filthy out of context', road, 0)).toBe(true);
 		expect(readsWell('Your crew at a diner, with your worst pickup line as the caption', road, 1)).toBe(true);
