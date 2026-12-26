@@ -194,6 +194,8 @@ export function failsRatingCheck(text: string, rating: Rating): boolean {
 /** What the model hears about where the game happens. */
 function venueLine(settings: GameSettings): string {
 	const d = settings.destination;
+	if (settings.occasion === 'weekend')
+		return 'Friends are playing from different cities over a weekend. Every prompt must be fair anywhere: no named places, nothing only big cities or only small towns have, and nothing that needs a car. Mix morning, daytime and evening ideas.';
 	if (!d) return 'No destination; every prompt must work anywhere.';
 	if (settings.occasion === 'night_out' || settings.occasion === 'party') {
 		const about = [d.kind, d.area].filter(Boolean).join(', ');

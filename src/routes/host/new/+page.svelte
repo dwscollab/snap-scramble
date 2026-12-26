@@ -12,7 +12,7 @@
 	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
 	import { makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
-	import { assignWaves } from '$lib/game/waves';
+	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
 	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Rating, TripRoute } from '$lib/game/types';
 	import { ai } from '$lib/services/ai';
 	import { backend, me } from '$lib/services/backend';
@@ -41,6 +41,28 @@
 	/** Once the host picks a character, setup stops choosing one for them. */
 	let hostPicked = $state(false);
 	let allNight = $state(false);
+	// weekend apart: when the Saturday and Sunday batches open and when it ends (local time)
+	const startWeekend = defaultWeekend();
+	let satAt = $state(toLocalInput(startWeekend.batchAt[0]));
+	let sunAt = $state(toLocalInput(startWeekend.batchAt[1]));
+	let endAt = $state(toLocalInput(startWeekend.endAt));
+	let perBatch = $state(tuning.weekend.perBatch[1]);
+	function toLocalInput(ms: number): string {
+		const d = new Date(ms);
+		const pad = (n: number) => String(n).padStart(2, '0');
+		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+	}
+	const dayPart = (ms: number) => {
+		const d = new Date(ms);
+		const h = d.getHours();
+		return `${d.toLocaleDateString(undefined, { weekday: 'long' })} ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}`;
+	};
+	const schedule = $derived.by(() => {
+		const batchAt = [new Date(satAt).getTime(), new Date(sunAt).getTime()];
+		return { batchAt, labels: batchAt.map((t) => (Number.isFinite(t) ? dayPart(t) : 'next')), endAt: new Date(endAt).getTime() };
+	});
+	const weekendIssue = $derived(occasion === 'weekend' ? scheduleProblem(schedule) : null);
+	const isWeekend = $derived(occasion === 'weekend');
 	let destination = $state<Place | null>(null);
 	let destQuery = $state('');
 	let destResults = $state<Place[]>([]);
@@ -79,6 +101,10 @@
 		const adultPack = adultPackFor(rating, o);
 		if (adultPack && packsFor(rating, o, ui.afterDark).some((p) => p.id === adultPack)) packs = [adultPack];
 		if (o === 'night_out') promptCount = 8;
+		if (o === 'weekend') {
+			promptCount = perBatch * tuning.weekend.batches;
+			timerMinutes = null;
+		} else if (promptCount % tuning.weekend.batches === 0 && !tuning.promptCounts.includes(promptCount) && !allNight) promptCount = 12;
 		if (o !== 'night_out' && o !== 'party') allNight = false;
 		if (o !== 'road_trip') {
 			destination = null;
@@ -165,6 +191,7 @@
 		destination,
 		route: occasion === 'road_trip' ? route : null,
 		allNight: (occasion === 'night_out' || occasion === 'party') && allNight,
+		schedule: occasion === 'weekend' ? schedule : null,
 		afterDark: ui.afterDark
 	});
 
@@ -173,7 +200,7 @@
 	let draftSource = $state<'library' | 'ai'>('library');
 	let drafting = $state(false);
 	let custom = $state('');
-	const shown = $derived(allNight ? assignWaves(prompts) : prompts);
+	const shown = $derived(isWeekend ? assignBatches(prompts) : allNight ? assignWaves(prompts) : prompts);
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
@@ -209,7 +236,7 @@
 
 	let creating = $state(false);
 	let createError = $state<string | null>(null);
-	const canCreate = $derived(!!nickname.trim() && prompts.length > 0 && (!adult || adultOk) && packs.length > 0);
+	const canCreate = $derived(!!nickname.trim() && prompts.length > 0 && (!adult || adultOk) && packs.length > 0 && !weekendIssue);
 
 	async function create() {
 		creating = true;
@@ -217,7 +244,7 @@
 		try {
 			const be = await backend();
 			const list = $state.snapshot(prompts) as GamePrompt[];
-			const res = await be.createGame($state.snapshot(settings) as GameSettings, settings.allNight ? assignWaves(list) : list, { nickname, preset });
+			const res = await be.createGame($state.snapshot(settings) as GameSettings, isWeekend ? assignBatches(list) : settings.allNight ? assignWaves(list) : list, { nickname, preset });
 			me.set(res.gameId, res.playerId);
 			trackGame('game_created', settings);
 			goto(resolve('/game/[id]', { id: res.gameId }));
@@ -376,6 +403,16 @@
 					<span>All night: new prompts every {tuning.allNight.waveMinutes} min, last wave double</span>
 				</label>
 			{/if}
+			{#if isWeekend}
+				<p class="muted small">The first batch opens when you start the game. The others open on their own, or you can open them early.</p>
+				<label class="field"><span>Second batch opens</span><input type="datetime-local" bind:value={satAt} /></label>
+				<label class="field"><span>Third batch opens (double points)</span><input type="datetime-local" bind:value={sunAt} /></label>
+				<label class="field"><span>Game ends</span><input type="datetime-local" bind:value={endAt} /></label>
+				{#if weekendIssue}<p class="notice" role="alert">{weekendIssue}</p>{/if}
+				<div class="field"><span>Prompts per batch</span>
+					<div class="chips">{#each tuning.weekend.perBatch as n (n)}<button class="chip" aria-pressed={perBatch === n} onclick={() => ((perBatch = n), (promptCount = n * tuning.weekend.batches))}>{n}</button>{/each}</div>
+				</div>
+			{:else}
 			<div class="field"><span>Prompts</span>
 				<div class="chips">{#each allNight ? tuning.allNight.promptCounts : tuning.promptCounts as n (n)}<button class="chip" aria-pressed={promptCount === n} onclick={() => (promptCount = n)}>{n}</button>{/each}</div>
 			</div>
@@ -386,6 +423,7 @@
 					<div class="chips">{#each tuning.timerChoices as t (String(t))}<button class="chip" aria-pressed={timerMinutes === t} onclick={() => (timerMinutes = t)}>{t ? `${t} min` : 'No timer'}</button>{/each}</div>
 				{/if}
 			</div>
+			{/if}
 			<div class="field"><span>Judging</span>
 				<div class="chips">
 					<button class="chip" aria-pressed={judging === 'ai_votes'} onclick={() => (judging = 'ai_votes')}>AI, then vote</button>
@@ -410,11 +448,12 @@
 					<li>
 						<div class="pbody">
 							<span class="ptext">{p.text}</span>
-							{#if isRoutePrompt(p) || p.place || p.placeholder || p.lastCall || (p.wave ?? 0) > 0}
+							{#if isWeekend || isRoutePrompt(p) || p.place || p.placeholder || p.lastCall || (p.wave ?? 0) > 0}
 								<span class="tags">
 									{#if isRoutePrompt(p)}<span class="tag">Drive · {p.place?.name}</span>{:else if p.place}<span class="tag">Near {p.place.name}</span>{/if}
 									{#if p.placeholder}<span class="tag">Placeholder</span>{/if}
-									{#if p.lastCall}<span class="tag">Last call · 2×</span>{:else if (p.wave ?? 0) > 0}<span class="tag">Wave {(p.wave ?? 0) + 1}</span>{/if}
+									{#if isWeekend}<span class="tag">{(p.wave ?? 0) === 0 ? 'Batch 1 · at start' : `${schedule.labels[(p.wave ?? 1) - 1]}${p.lastCall ? ' · 2×' : ''}`}</span>
+									{:else if p.lastCall}<span class="tag">Last call · 2×</span>{:else if (p.wave ?? 0) > 0}<span class="tag">Wave {(p.wave ?? 0) + 1}</span>{/if}
 								</span>
 							{/if}
 						</div>

@@ -60,7 +60,7 @@ export const characters: Character[] = [
 			'Recalculating! Taz is now 100 percent winning. Margin of error: Dad.',
 			'New mission loaded: find a door that is red. Not angry. Red.'
 		],
-		bestFor: ['weekend'],
+		bestFor: [],
 		lines: {
 			game_start: ['Beep! Snapbot online. Fun levels: rising.', 'Hello, humans. Please point cameras at things. Snapbot will do the math.', 'Booting up... game detected. Snapbot is 100 percent ready. Maybe 98.'],
 			prompt_drop: ['New mission loaded: {prompt}.', 'Beep. Scanning request: {prompt}.', 'Snapbot needs a photo of {prompt}. Snapbot cannot leave the phone.'],
@@ -143,6 +143,40 @@ export const characters: Character[] = [
 				"That's the end of the road! {leader} takes the trip.\nCheck the map for every stop you made.",
 				'Pulling into the station. {leader} wins this leg.\nThanks for riding with Mile Marker Mo.',
 				'Final countdown: {leader} on top.\nGreat trip, everybody. The playlist is saved.'
+			]
+		}
+	},
+	{
+		id: 'dispatch',
+		name: 'Dispatch Dee',
+		tier: 'family',
+		role: 'News correspondent reporting from every city',
+		engine:
+			"A roving news correspondent who covers the group's weekend like breaking news filed from bureaus in each friend's city. Treats small finds as major stories and every batch as a new edition. Talks to everyone across cities at once.",
+		voice: 'Crisp news-anchor delivery with a wink. Datelines, headlines and "developing story". Short sentences. Never mean.',
+		vocabulary: ['breaking', 'bureau', 'edition', 'developing story', 'sources say', 'live from'],
+		examples: [
+			'Breaking from the Denver bureau: King finds the oldest door in town.',
+			'This is Dispatch Dee with the Saturday morning edition. Six new stories, all cities.',
+			'Developing story: Pip takes the lead from two time zones away.',
+			'Sources confirm that breakfast was, in fact, styled like a magazine cover.',
+			'Final edition. Pip wins the weekend. Three cities, 41 photos, one very confused pigeon.'
+		],
+		bestFor: ['weekend'],
+		lines: {
+			game_start: ['Good evening, this is Dispatch Dee. Our weekend coverage starts now, in every city.', 'Breaking news: the weekend hunt is on. Bureaus, file your first photos.', "Dispatch Dee here with the Friday night edition. Tonight's stories are on your phones."],
+			prompt_drop: ['Developing story for every bureau: {prompt}.', 'New assignment, all cities: {prompt}.', 'This just in: {prompt}.'],
+			hint: ['Every good reporter checks the obvious places twice.', 'Ask a local. Sources are everywhere.', 'Look up from the street. The best stories are above eye level.'],
+			nudge: ['The {nickname} bureau has gone quiet. Checking in.', 'No dispatches yet from {nickname}. Send us anything.', 'Our {nickname} bureau has plenty of time. One easy story will do.'],
+			photo_pass: ['Breaking: {nickname} files the story. Points awarded.', 'Confirmed by our sources. Nice work, {nickname}.', "That's front page material, {nickname}."],
+			photo_vote: ['Our sources disagree. Readers, you decide.', 'Unconfirmed report. Put it to a vote.', 'The newsroom is split. Group vote!'],
+			photo_fail: ["Our fact-checkers couldn't confirm that one, {nickname}. Try again.", 'Story spiked, {nickname}. File another.', 'Not quite the story we assigned, {nickname}. The desk is still open.'],
+			time_warning: ['{minutes} minutes until the final edition.', 'Deadline in {minutes} minutes, all bureaus.', '{minutes} minutes to file your last stories.'],
+			lead_change: ['Developing story: {leader} takes the lead.', 'Breaking: {leader} is now on top.', 'New headline: {leader} leads the weekend.'],
+			recap: [
+				"Final edition. {leader} wins the weekend.\nEvery bureau's photos are on one map. That's the news.",
+				'This is Dispatch Dee, signing off. {leader} takes the weekend.\nCheck the map to see every city.',
+				'And that is the weekend. {leader} on top.\nGreat reporting, everyone. Same time next weekend?'
 			]
 		}
 	},

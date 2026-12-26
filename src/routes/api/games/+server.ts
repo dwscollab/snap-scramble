@@ -1,4 +1,6 @@
 import { error, json } from '@sveltejs/kit';
+import { scheduleProblem } from '$lib/game/waves';
+import type { WeekendSchedule } from '$lib/game/types';
 import { makeCode } from '$lib/game/rules';
 import { cleanNickname } from '$lib/game/rules';
 import { ratingAllowed } from '$lib/game/config';
@@ -41,6 +43,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					characterId: settings.characterId,
 					destination: settings.destination,
 					route: settings.occasion === 'road_trip' ? (settings.route ?? null) : null,
+					schedule: settings.occasion === 'weekend' ? cleanSchedule(settings.schedule) : null,
 					afterDark: settings.afterDark
 				},
 				prompts: clean
@@ -67,3 +70,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (pe) error(500, pe.message);
 	return json({ gameId: game.id, code: game.code, playerId: player.id });
 };
+
+/** Keep only a well-formed weekend schedule from the request. */
+function cleanSchedule(v: unknown): WeekendSchedule | null {
+	const s = v as Partial<WeekendSchedule> | null | undefined;
+	if (!s || !Array.isArray(s.batchAt) || !Array.isArray(s.labels) || typeof s.endAt !== 'number') return null;
+	const batchAt = s.batchAt.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 4);
+	const labels = s.labels.map((l) => String(l).slice(0, 30)).slice(0, batchAt.length);
+	return scheduleProblem({ batchAt, labels, endAt: s.endAt }) ? null : { batchAt, labels, endAt: s.endAt };
+}

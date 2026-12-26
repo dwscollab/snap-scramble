@@ -17,7 +17,7 @@
 	import { flush, onQueueChange } from '$lib/photo/queue';
 	import { demoDrive, demoLocation } from '$lib/photo/location';
 	import { isLocked, isRoutePrompt, kmAhead, milesLabel, shouldUnlock } from '$lib/game/route';
-	import { nextWave, waveDueAt } from '$lib/game/waves';
+	import { batchLabel, nextWave, waveDueAt } from '$lib/game/waves';
 	import { isMock } from '$lib/services/env';
 	import { ui } from '$lib/ui/theme.svelte';
 
@@ -130,6 +130,9 @@
 	const waveSize = $derived(game && wave !== null ? game.prompts.filter((p) => p.wave === wave).length : 0);
 	const waveIsLast = $derived(!!game && wave !== null && game.prompts.some((p) => p.wave === wave && p.lastCall));
 	const waveDue = $derived(game && wave !== null ? waveDueAt(game, wave) : null);
+	const waveName = $derived(game && wave !== null ? batchLabel(game, wave) : null);
+	const dueText = (t: number) =>
+		t - now > 3 * 60 * 60_000 ? `opens ${new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : `in about ${Math.max(1, Math.ceil((t - now) / 60000))} min.`;
 	const waveSent = new Set<number>();
 	$effect(() => {
 		if (!game || game.status !== 'live' || wave === null || waveDue === null || now < waveDue || waveSent.has(wave)) return;
@@ -197,7 +200,12 @@
 		}
 	}
 
-	const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+	const fmt = (ms: number) => {
+		const h = Math.floor(ms / 3_600_000);
+		if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+		if (h >= 1) return `${h}h ${Math.floor((ms % 3_600_000) / 60000)}m`;
+		return `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+	};
 	const tilt = (id: string) => ((id.charCodeAt(id.length - 1) % 7) - 3) * 1.2;
 	const stampFor = (p: Photo) => (p.location ? (p.placeName ?? '') : 'Location unknown') + (p.location?.source === 'demo' ? ' · demo location' : '');
 
@@ -219,12 +227,12 @@
 {#snippet comingUp()}
 	{#if game && game.status === 'live' && wave !== null}
 		<section class="panel stack coming" aria-labelledby="wave-title">
-			<h2 id="wave-title">{waveIsLast ? 'Last call is coming' : 'Next wave'}</h2>
+			<h2 id="wave-title">{waveName ? `Next batch: ${waveName}` : waveIsLast ? 'Last call is coming' : 'Next wave'}</h2>
 			<p class="small">
 				{waveSize} new {waveSize === 1 ? 'prompt' : 'prompts'}{waveIsLast ? ', worth double' : ''}
-				{waveDue !== null && waveDue > now ? `in about ${Math.max(1, Math.ceil((waveDue - now) / 60000))} min.` : 'any moment now.'}
+				{waveDue !== null && waveDue > now ? dueText(waveDue) : 'any moment now.'}
 			</p>
-			{#if session.isHost}<button class="btn small quiet" onclick={dropWaveNow}>Drop it now</button>{/if}
+			{#if session.isHost}<button class="btn small quiet" onclick={dropWaveNow}>{waveName ? 'Open it now' : 'Drop it now'}</button>{/if}
 		</section>
 	{/if}
 	{#if game && locked.length}
@@ -271,7 +279,7 @@
 				<p class="muted small">{#if occLabel}{occLabel} · code{:else}Code{/if} <strong>{game.code}</strong></p>
 				<h1 class="title">{game.title}</h1>
 			</div>
-			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]} role="timer" aria-label="Time left {Math.ceil(left / 60000)} minutes">{fmt(left)}</span>{/if}
+			{#if left !== null && game.status === 'live'}<span class={['clock', { 'low': left < 60_000 }]} role="timer" aria-label={left >= 3_600_000 ? `Time left about ${Math.round(left / 3_600_000)} hours` : `Time left ${Math.ceil(left / 60000)} minutes`}>{fmt(left)}</span>{/if}
 		</header>
 
 		<HostLineBanner lines={s.lines} characterId={game.characterId} />

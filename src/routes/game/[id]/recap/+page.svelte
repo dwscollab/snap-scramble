@@ -93,7 +93,7 @@
 		</section>
 
 		<section class="stack">
-			<h2>Where you went</h2>
+			<h2>{game.occasion === 'weekend' ? 'Where everyone was' : 'Where you went'}</h2>
 			<MapView photos={passed} sensitiveFor={blurFor} destination={game.destination} route={game.route} urlFor={(p) => session.url(p, showOriginal)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} height={420} />
 		</section>
 

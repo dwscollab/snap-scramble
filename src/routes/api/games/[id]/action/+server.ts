@@ -1,7 +1,7 @@
 import { error, json } from '@sveltejs/kit';
 import { canFavorite } from '$lib/game/rules';
 import { openRoutePrompt } from '$lib/game/route';
-import { openWave, waveLine } from '$lib/game/waves';
+import { batchLabel, openWave, waveLine } from '$lib/game/waves';
 import { hostContext } from '$lib/game/narrator';
 import type { PresetId } from '$lib/game/types';
 import { requireMember, settle } from '$lib/server/games';
@@ -32,7 +32,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	switch (body.action) {
 		case 'start': {
 			if (s.game.status !== 'lobby') break;
-			const ends = s.game.timerMinutes ? new Date(now.getTime() + s.game.timerMinutes * 60_000).toISOString() : null;
+			const ends = s.game.schedule ? new Date(s.game.schedule.endAt).toISOString() : s.game.timerMinutes ? new Date(now.getTime() + s.game.timerMinutes * 60_000).toISOString() : null;
 			await db.from('games').update({ status: 'live', started_at: now.toISOString(), ends_at: ends }).eq('id', s.game.id);
 			break;
 		}
@@ -86,7 +86,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			const res = openWave(s.game, Number(body.wave), body.host ? 'host' : 'time', now.getTime());
 			if (!res) break; // not due yet, already out, or out of order
 			await db.from('games').update({ prompts: res.prompts }).eq('id', s.game.id);
-			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { ...hostContext(s), prompt: waveLine(res.opened) });
+			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { ...hostContext(s), prompt: waveLine(res.opened, batchLabel(s.game, Number(body.wave)) ?? undefined) });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'prompt_drop', text });
 			break;
 		}

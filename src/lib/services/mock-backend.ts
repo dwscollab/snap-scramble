@@ -7,7 +7,7 @@ import type { Game, GameSnapshot, Photo, Player } from '$lib/game/types';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
 import { demoLocation } from '$lib/photo/location';
 import { isLocked, openRoutePrompt } from '$lib/game/route';
-import { openWave, waveLine } from '$lib/game/waves';
+import { batchLabel, openWave, waveLine } from '$lib/game/waves';
 import { demoPhoto } from '$lib/photo/demo-photo';
 import { kv } from '$lib/photo/idb';
 import { ai } from './ai';
@@ -220,7 +220,7 @@ export function createMockBackend(): Backend {
 				const now = Date.now();
 				s.game.status = 'live';
 				s.game.startedAt = now;
-				s.game.endsAt = s.game.timerMinutes ? now + s.game.timerMinutes * 60_000 : null;
+				s.game.endsAt = s.game.schedule ? s.game.schedule.endAt : s.game.timerMinutes ? now + s.game.timerMinutes * 60_000 : null;
 			});
 		},
 
@@ -301,7 +301,7 @@ export function createMockBackend(): Backend {
 			if (!s || s.game.status !== 'live') return;
 			const res = openWave(s.game, wave, how);
 			if (!res) return;
-			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { ...hostContext(s), prompt: waveLine(res.opened) } });
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { ...hostContext(s), prompt: waveLine(res.opened, batchLabel(s.game, wave) ?? undefined) } });
 			await mutate(gameId, (cur) => {
 				const again = openWave(cur.game, wave, how);
 				if (!again) return;

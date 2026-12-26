@@ -30,6 +30,8 @@ export const tuning = {
 	routeMaxOffKm: 6,
 	/** All-night games: prompts open at the start, then a new wave every so often; the last wave counts double. */
 	allNight: { firstWave: 6, waveSize: 4, waveMinutes: 30, lastCallMultiplier: 2, promptCounts: [16, 24, 32] },
+	/** Weekend apart: batches over Friday to Sunday; the last batch counts double. */
+	weekend: { batches: 3, perBatch: [5, 6, 8], lastMultiplier: 2, saturdayHour: 9, sundayHour: 9, endHour: 21 },
 	/** Signed-in hosts stay signed in on their phone this long, then sign in again. */
 	signInDays: 30
 };
@@ -74,6 +76,6 @@ export const occasions: OccasionInfo[] = [
 	{ id: 'road_trip', label: 'Road trip', blurb: 'Car classics, prompts at towns and landmarks along the drive, and a few where you are headed', available: true, theme: 'road' },
 	{ id: 'party', label: 'Party or family day', blurb: 'Same list for everyone, optional timer', available: true, theme: 'party' },
 	{ id: 'night_out', label: 'Night out', blurb: 'Fewer prompts, more talking. Adult packs need After Dark', available: true, theme: 'night' },
-	{ id: 'weekend', label: 'Weekend apart', blurb: 'Friends in different cities. Coming next', available: false, theme: 'party' },
+	{ id: 'weekend', label: 'Weekend apart', blurb: 'Friends in different cities, three batches over the weekend, one shared map', available: true, theme: 'party' },
 	{ id: 'solo', label: 'Solo explorer', blurb: 'Learn about a new place. Coming later', available: false, theme: 'road' }
 ];

@@ -15,18 +15,19 @@ export interface Pack {
 }
 
 export const packs: Pack[] = [
+	{ id: 'weekend', name: 'Weekend apart', rating: 'family', occasions: ['weekend'], blurb: 'Fair in any city: compare notes across towns' },
 	{ id: 'car', name: 'Car ride classics', rating: 'family', occasions: ['road_trip'], blurb: 'Signs, plates-free spotting and back-seat silliness' },
 	{ id: 'hockey', name: 'Hockey night', rating: 'family', occasions: ['road_trip', 'party'], blurb: 'Rink, arena and game-day prompts' },
 	{ id: 'stops', name: 'Rest stops and diners', rating: 'family', occasions: ['road_trip'], blurb: 'For every time the car stops' },
-	{ id: 'town', name: 'Around town', rating: 'family', occasions: ['road_trip', 'party', 'night_out'], blurb: 'Streets, shops and sidewalks' },
-	{ id: 'nature', name: 'Park and nature', rating: 'family', occasions: ['road_trip', 'party'], blurb: 'Trees, sky and critters' },
-	{ id: 'holiday', name: 'Holiday lights', rating: 'family', occasions: ['road_trip', 'party', 'night_out'], blurb: 'Winter sparkle, inflatables and decorations' },
+	{ id: 'town', name: 'Around town', rating: 'family', occasions: ['road_trip', 'party', 'night_out', 'weekend'], blurb: 'Streets, shops and sidewalks' },
+	{ id: 'nature', name: 'Park and nature', rating: 'family', occasions: ['road_trip', 'party', 'weekend'], blurb: 'Trees, sky and critters' },
+	{ id: 'holiday', name: 'Holiday lights', rating: 'family', occasions: ['road_trip', 'party', 'night_out', 'weekend'], blurb: 'Winter sparkle, inflatables and decorations' },
 	{ id: 'party', name: 'Party at home', rating: 'family', occasions: ['party'], blurb: 'Birthday and get-together classics' },
-	{ id: 'explorer', name: 'City explorer', rating: 'teen', occasions: ['party', 'night_out', 'road_trip'], blurb: 'A little bolder, a little farther' },
-	{ id: 'dares', name: 'Mild dares', rating: 'teen', occasions: ['party', 'night_out'], blurb: 'Silly, never mean' },
-	{ id: 'bar', name: 'Last call', rating: '21plus', occasions: ['night_out'], blurb: 'Raunchy bar dares, filthy jokes and drinking-game chaos', afterDark: true },
+	{ id: 'explorer', name: 'City explorer', rating: 'teen', occasions: ['party', 'night_out', 'road_trip', 'weekend'], blurb: 'A little bolder, a little farther' },
+	{ id: 'dares', name: 'Mild dares', rating: 'teen', occasions: ['party', 'night_out', 'weekend'], blurb: 'Silly, never mean' },
+	{ id: 'bar', name: 'Last call', rating: '21plus', occasions: ['night_out', 'weekend'], blurb: 'Raunchy bar dares, filthy jokes and drinking-game chaos', afterDark: true },
 	{ id: 'houseparty', name: 'House party, 21+', rating: '21plus', occasions: ['party'], blurb: 'Behind closed doors: strip-down dares, body shots and party games', afterDark: true },
-	{ id: 'afterdark', name: 'After Dark', rating: '18plus', occasions: ['night_out', 'party'], blurb: 'Racy, suggestive dares for consenting adults. No nudity', afterDark: true }
+	{ id: 'afterdark', name: 'After Dark', rating: '18plus', occasions: ['night_out', 'party', 'weekend'], blurb: 'Racy, suggestive dares for consenting adults. No nudity', afterDark: true }
 ];
 
 type Row = [text: string, type: PromptType, difficulty: Difficulty, extra?: Partial<Prompt>];
@@ -55,6 +56,38 @@ const PEOPLE = { involvesPeople: true };
 const DEST = { location: 'destination' as const };
 
 export const library: Prompt[] = [
+	...pack('weekend', [
+		['The oldest-looking door on your street', 'object', 'easy', L],
+		['Your breakfast, styled like a magazine cover', 'creative', 'easy', L],
+		['A sign in a language you do not speak', 'find_fast', 'medium'],
+		['The tallest building you can see from where you stand', 'place', 'easy'],
+		['Something your town is weirdly proud of', 'creative', 'medium'],
+		['A dog wearing clothes (ask the owner first)', 'find_fast', 'hard', PEOPLE],
+		['Your shoes on the most interesting ground nearby', 'creative', 'easy', L],
+		['A mural or street art bigger than a car', 'find_fast', 'medium'],
+		['A sunrise or sunset from wherever you are', 'place', 'medium'],
+		['The fanciest coffee drink you can find', 'object', 'easy'],
+		['A local newspaper or flyer with a funny headline', 'find_fast', 'medium'],
+		['Your best impression of a tourist in your own town', 'creative', 'easy', L],
+		['A statue, and you copying its pose', 'creative', 'medium'],
+		['Something red, white and blue that is not a flag', 'object', 'medium'],
+		['A view your friends in other cities would be jealous of', 'place', 'medium'],
+		['A street name that would make a good band name', 'find_fast', 'medium'],
+		['The smallest building or shop you can find', 'find_fast', 'hard'],
+		['A reflection of yourself somewhere unexpected', 'creative', 'medium', L],
+		['A clock showing the wrong time', 'find_fast', 'hard'],
+		['A picnic, a snack or a meal outdoors', 'object', 'easy'],
+		['Something that only makes sense where you live', 'creative', 'hard'],
+		['A bench with a plaque on it', 'find_fast', 'medium'],
+		['Your weekend in one object', 'creative', 'easy', L],
+		['A local landmark, framed like a postcard', 'place', 'medium'],
+		['A bird doing something interesting', 'find_fast', 'hard'],
+		['The most colorful wall on your block', 'find_fast', 'medium'],
+		['A selfie with someone new you met today (with their okay)', 'group', 'hard', PEOPLE],
+		['Something that looks like a face', 'object', 'easy', L],
+		['A price tag that seems way too high', 'find_fast', 'medium'],
+		['Proof you went somewhere new this weekend', 'place', 'medium']
+	]),
 	...pack('car', [
 		['A "Welcome to" sign for a town or state', 'find_fast', 'medium', P],
 		['A sign with a number bigger than 100', 'find_fast', 'easy', { ...P, ...L }],
@@ -285,5 +318,6 @@ export function defaultPacks(occasion: Occasion): string[] {
 	if (occasion === 'road_trip') return ['car', 'hockey', 'stops'];
 	if (occasion === 'party') return ['party', 'holiday', 'town'];
 	if (occasion === 'night_out') return ['town', 'holiday'];
+	if (occasion === 'weekend') return ['weekend', 'town'];
 	return ['town'];
 }

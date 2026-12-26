@@ -29,6 +29,7 @@ export function rowToGame(r: any): Game {
 		characterId: s.characterId ?? 'ranger',
 		destination: s.destination ?? null,
 		route: s.route ?? null,
+		schedule: s.schedule ?? null,
 		afterDark: s.afterDark ?? false,
 		status: r.status,
 		prompts: r.prompts ?? [],

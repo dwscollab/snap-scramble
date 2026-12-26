@@ -106,6 +106,15 @@ export type HostEvent =
 	| 'lead_change'
 	| 'recap';
 
+export interface WeekendSchedule {
+	/** When batches 2, 3, ... open (epoch ms), in order. */
+	batchAt: number[];
+	/** What each later batch is called, like "Saturday morning". */
+	labels: string[];
+	/** When the game ends (epoch ms). */
+	endAt: number;
+}
+
 export interface GameSettings {
 	title: string;
 	occasion: Occasion;
@@ -121,6 +130,8 @@ export interface GameSettings {
 	route?: TripRoute | null;
 	/** Night out and party: an open-ended game with new prompts dropping in waves. */
 	allNight?: boolean;
+	/** Weekend apart: when each later batch opens and when the game ends (batch 1 opens at Start). */
+	schedule?: WeekendSchedule | null;
 	afterDark: boolean;
 }
 
