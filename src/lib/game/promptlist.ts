@@ -16,12 +16,20 @@ function shuffle<T>(arr: T[], rand: () => number): T[] {
 	return a;
 }
 
-export function eligiblePrompts(settings: Pick<GameSettings, 'rating' | 'packs' | 'destination'>, pool: Prompt[] = library): Prompt[] {
+/** Prompts written for a group ("your crew", "a teammate") don't fit someone exploring alone. */
+const GROUP_WORDS = /\b(crew|crews|team|teams|teammates?|your group|everyone in)\b/i;
+export const fitsSolo = (p: Pick<Prompt, 'text' | 'duo'>) => !GROUP_WORDS.test(p.text) && !p.duo;
+/** Explicit poses stay at home parties and weekend games: never at a bar or out alone. */
+const fitsSetting = (p: Pick<Prompt, 'privateOnly'>, occasion?: GameSettings['occasion']) => !p.privateOnly || occasion === 'party' || occasion === 'weekend';
+
+export function eligiblePrompts(settings: Pick<GameSettings, 'rating' | 'packs' | 'destination'> & { occasion?: GameSettings['occasion'] }, pool: Prompt[] = library): Prompt[] {
 	return pool.filter(
 		(p) =>
 			settings.packs.includes(p.pack) &&
 			ratingAllowed(p.rating, settings.rating) &&
-			(p.location !== 'destination' || !!settings.destination)
+			(p.location !== 'destination' || !!settings.destination) &&
+			(settings.occasion !== 'solo' || fitsSolo(p)) &&
+			fitsSetting(p, settings.occasion)
 	);
 }
 
@@ -54,7 +62,9 @@ export function buildPromptList(settings: GameSettings, rand: () => number = Mat
 	// Road trips with a planned route: some prompts are set at towns and landmarks
 	// along the drive (they open as you get close); the rest come from the library.
 	// Solo explorer: one prompt per real place nearby; the library tops up if there are too few.
-	const places = soloPrompts(settings);
+	// Adult solo outings: about half real places, half from the adult packs.
+	const adultSolo = settings.occasion === 'solo' && (settings.rating === '21plus' || settings.rating === '18plus');
+	const places = soloPrompts(adultSolo ? { ...settings, promptCount: Math.ceil(settings.promptCount / 2) } : settings);
 	if (places.length) {
 		const rest = places.length < settings.promptCount ? buildPromptList({ ...settings, explore: null, promptCount: settings.promptCount - places.length }, rand, pool, exclude) : [];
 		return [...places, ...rest];

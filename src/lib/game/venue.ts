@@ -76,6 +76,13 @@ const prideSpotTemplates: [(n: string) => string, PromptType, Difficulty][] = [
 	[(n) => `The best-dressed person at ${n}, crowned with a napkin tiara`, 'group', 'hard'],
 	[(n) => `Your crew's chosen-family portrait inside ${n}`, 'group', 'medium']
 ];
+// Solo: the same spots, written to one person.
+const prideSpotSolo: [(n: string) => string, PromptType, Difficulty][] = [
+	[(n) => `Your grand solo entrance at ${n}, full runway energy`, 'creative', 'medium'],
+	[(n) => `${poss(n)} sign, with you serving looks under it`, 'place', 'easy'],
+	[(n) => `A selfie with the best-dressed person at ${n}`, 'group', 'hard'],
+	[(n) => `Someone at ${n} teaching you their signature move`, 'group', 'medium']
+];
 
 export const isSpotPrompt = (p: GamePrompt) => p.pack === 'pride-spot';
 
@@ -83,7 +90,8 @@ export const isSpotPrompt = (p: GamePrompt) => p.pack === 'pride-spot';
 export function spotPrompts(settings: Pick<GameSettings, 'spots' | 'rating' | 'occasion' | 'packs'>, variant = 0): GamePrompt[] {
 	if (settings.rating !== '21plus' || !settings.packs.includes('pride21') || !settings.spots?.length) return [];
 	return settings.spots.slice(0, 3).map((spot, i) => {
-		const [text, type, difficulty] = prideSpotTemplates[(i + variant) % prideSpotTemplates.length];
+		const bank = settings.occasion === 'solo' ? prideSpotSolo : prideSpotTemplates;
+		const [text, type, difficulty] = bank[(i + variant) % bank.length];
 		return {
 			id: `pride-spot-${i}` + (variant ? `-v${variant}` : ''),
 			text: text(venueName(spot.name)),

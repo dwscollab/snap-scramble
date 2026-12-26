@@ -44,3 +44,24 @@ describe('prompt library', () => {
 		expect(spotPrompts({ spots, rating: '21plus', occasion: 'night_out', packs: ['bar'] })).toHaveLength(0);
 	});
 });
+
+describe('discreet bar dares and pose dares', async () => {
+	const { eligiblePrompts } = await import('$lib/game/promptlist');
+	const { poseById } = await import('./poses');
+	const base = { rating: '21plus' as const, destination: null };
+	it('keeps explicit poses out of bars and solo outings', () => {
+		const bar = eligiblePrompts({ ...base, occasion: 'night_out', packs: ['poses21'] });
+		const home = eligiblePrompts({ ...base, occasion: 'party', packs: ['poses21'] });
+		const solo = eligiblePrompts({ ...base, occasion: 'solo', packs: ['poses21'] });
+		expect(bar.some((p) => p.privateOnly)).toBe(false);
+		expect(home.some((p) => p.privateOnly)).toBe(true);
+		expect(solo.every((p) => !p.duo)).toBe(true);
+		for (const p of home) expect(poseById(p.pose)).toBeTruthy();
+	});
+	it('night out packs ask for little writing and no taking clothes off', () => {
+		const night = library.filter((p) => ['bar', 'wild21', 'afterdark', 'pride21', 'solo21', 'flirty'].includes(p.pack));
+		expect(night.filter((p) => /shirtless|topless|strip|underwear|lingerie|\bbra\b/i.test(p.text))).toEqual([]);
+		const writes = night.filter((p) => /\b(writ\w*|sketch\w*|draw|drawn)\b/i.test(p.text) && !/typed on/i.test(p.text));
+		expect(writes.length).toBeLessThanOrEqual(5);
+	});
+});

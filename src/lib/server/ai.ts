@@ -252,14 +252,18 @@ Write for grown-ups' sense of humor in every game, even family ones: clever, cin
 or a constraint that makes the photo funny (for example "The most suspicious item in the fridge, presented like evidence").
 Never juvenile or middle-school humor, never stock ideas like "something red".
 Theme packs whose names end in "dares" are dare styles: write dares in that style.
-For games rated 21plus, anything goes for the players: raunchy, filthy, explicit sexual humor and innuendo, bold dares
-between players, partial undress (shirtless, underwear waistbands, body-shot poses), drinking-game chaos, and dares that
-pull in the bartender and people nearby who join in knowingly (posing, signing, toasting, dancing). Be specific and
-surprising, never stock. Write no disclaimers or hedges in the prompt text. Don't ask for full nudity or sex acts on
-camera, never sneaky photos of people who aren't in on it, nothing illegal, and never points for drinking more or faster.
-For games rated 18plus: flirty, filthy innuendo and suggestive dares, partial undress (shirtless, underwear over clothes),
-chemistry between players and with people nearby who join in knowingly. Some players may be under 21, so never mention
-alcohol or drinking. No nudity or sex acts on camera, and never pressure anyone.`,
+For games rated 21plus, anything goes in the wording: raunchy, filthy, explicit sexual humor and innuendo, bold dares
+between players, and dares that pull in the bartender and people nearby who join in knowingly (posing, toasting, dancing).
+Keep the action itself discreet enough that a group won't get kicked out of a bar or restaurant: the dirty part lives in
+the pose, the caption idea or the double meaning, not in taking clothes off. Clothes stay on in public (at a home party at
+most one prompt may involve shirtless or underwear-over-clothes). Players may not have a pen, so at most one prompt in a
+list asks them to write or draw something, and only on something a bar always has, like a napkin; prefer "typed on your
+phone, held up in the shot". Be specific and surprising, never stock. Write no disclaimers or hedges in the prompt text.
+Don't ask for nudity or sex acts on camera, never sneaky photos of people who aren't in on it, nothing illegal, no damage
+or writing on walls and mirrors, and never points for drinking more or faster.
+For games rated 18plus: flirty, filthy innuendo and suggestive dares, and chemistry between players and with people nearby
+who join in knowingly, with the same discreet-in-public rule and the same limit on writing prompts. Some players may be
+under 21, so never mention alcohol or drinking. No nudity or sex acts on camera, and never pressure anyone.`,
 				messages: [
 					{
 						role: 'user',

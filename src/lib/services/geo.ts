@@ -56,13 +56,13 @@ export const geo = {
 	},
 
 	/** Solo explorer: real places near a point, each with a sourced fact where one exists. */
-	async nearby(center: { lat: number; lng: number }, radiusKm: number, activity = 'general'): Promise<SoloPlace[]> {
-		if (services.geo === 'mock') return demoPlaces(center, radiusKm, activities.find((a) => a.id === activity) ?? generalActivity);
+	async nearby(center: { lat: number; lng: number }, radiusKm: number, activity = 'general', nightlife = false): Promise<SoloPlace[]> {
+		if (services.geo === 'mock') return demoPlaces(center, radiusKm, activities.find((a) => a.id === activity) ?? generalActivity, nightlife);
 		try {
 			const res = await fetch('/api/geo/nearby', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ lat: center.lat, lng: center.lng, radiusKm, activity })
+				body: JSON.stringify({ lat: center.lat, lng: center.lng, radiusKm, activity, nightlife })
 			});
 			if (!res.ok) return [];
 			return ((await res.json()) as { places: SoloPlace[] }).places;

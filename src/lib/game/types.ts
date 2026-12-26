@@ -58,6 +58,12 @@ export interface Prompt {
 	source: 'library' | 'ai' | 'host';
 	pack: string;
 	placeholder?: boolean;
+	/** Pose dares: the stick-figure pose to copy (see content/poses). */
+	pose?: string;
+	/** Needs a partner, so it isn't offered on a solo outing. */
+	duo?: boolean;
+	/** Only offered at home parties and weekend games, never at a bar or on a solo outing. */
+	privateOnly?: boolean;
 }
 
 /** A prompt inside a game, with its place resolved. */

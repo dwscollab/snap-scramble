@@ -96,6 +96,15 @@
 			lastActivity = id;
 		});
 	});
+	// 21+ solo outings can include bars and clubs, so look again when that changes
+	let lastNightlife = false;
+	$effect(() => {
+		const on = rating === '21plus';
+		untrack(() => {
+			if (on !== lastNightlife && exploreCenter && isSolo) void findPlaces();
+			lastNightlife = on;
+		});
+	});
 	let exploreCenter = $state<Place | null>(null);
 	let exploreQuery = $state('');
 	let exploreResults = $state<Place[]>([]);
@@ -134,7 +143,7 @@
 		if (!exploreCenter) return;
 		finding = true;
 		exploreNote = null;
-		explorePlaces = await geo.nearby(exploreCenter, radiusKm, activity.id);
+		explorePlaces = await geo.nearby(exploreCenter, radiusKm, activity.id, rating === '21plus');
 		finding = false;
 		if (!explorePlaces.length) exploreNote = 'No places turned up here. Try a wider distance or another spot.';
 		else if (explorePlaces.length < promptCount) exploreNote = `Found ${explorePlaces.length} places. The rest of the list comes from prompts that work anywhere.`;
@@ -166,7 +175,7 @@
 		});
 	});
 
-	const ratings = $derived<Rating[]>(ui.afterDark && occasion !== 'solo' ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
+	const ratings = $derived<Rating[]>(ui.afterDark ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
 	const availablePacks = $derived(packsFor(rating, occasion, ui.afterDark));
 	// the shared library: prompts other hosts wrote, offered once there are some for this rating
 	let community = $state.raw<Prompt[]>([]);
@@ -193,7 +202,6 @@
 		if (o === 'solo') {
 			promptCount = tuning.solo.placeCounts[1];
 			timerMinutes = null;
-			if (rating === '21plus' || rating === '18plus') pickRating('family');
 		}
 		if (o === 'weekend') {
 			promptCount = perBatch * tuning.weekend.batches;

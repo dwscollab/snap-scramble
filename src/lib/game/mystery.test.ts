@@ -34,3 +34,15 @@ describe('mystery spots', () => {
 		expect(p.id).toBe('x-m');
 	});
 });
+
+describe('adult solo outings', () => {
+	it('mix real places with solo adult prompts and skip group wording', async () => {
+		const { buildPromptList, fitsSolo } = await import('./promptlist');
+		const s = { occasion: 'solo', explore: { center: { lat: 37.3, lng: -121.9 }, radiusKm: 3, places }, promptCount: 8, rating: '21plus', title: 'Night out', packs: ['solo21', 'pride21', 'wild21'], destination: null } as unknown as GameSettings;
+		const list = buildPromptList(s, () => 0.3);
+		expect(list.length).toBe(8);
+		expect(list.filter((p) => p.place).length).toBe(4);
+		expect(list.some((p) => p.pack === 'solo21' || p.pack === 'pride21' || p.pack === 'wild21')).toBe(true);
+		for (const p of list.filter((x) => !x.place)) expect(fitsSolo(p)).toBe(true);
+	});
+});

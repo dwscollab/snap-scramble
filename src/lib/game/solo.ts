@@ -115,6 +115,9 @@ export const generalActivity: SoloActivity = {
 	prompts: []
 };
 
+/** Added to the general mix for 21+ outings. */
+export const nightlifeTypes = ['bar', 'pub', 'wine_bar', 'night_club'];
+
 const ACTIVITY_WORDS: [SoloActivity['id'], RegExp][] = [
 	['bike', /\b(bik(e|es|ing)|cycl\w*|mtb|mountain bik\w*|ride|riding)\b/i],
 	['hike', /\b(hik(e|es|ing)|trail\w*|trek\w*|walk(s|ing)?|ramble)\b/i],
@@ -158,6 +161,12 @@ const byKind: [RegExp, Template[]][] = [
 		{ text: (n) => `The strangest thing for sale at ${n}`, type: 'find_fast' },
 		{ text: (n) => `${poss(n)} window display, shot like a magazine`, type: 'creative' }
 	]],
+	[/\b(bar|pub|night ?club|lounge|wine bar|cocktail|brewery|taproom)\b/i, [
+		{ text: (n) => `${poss(n)} sign, with you posing like you own the place`, type: 'place' },
+		{ text: (n) => `The bartender's pick at ${n}, styled like an ad`, type: 'object' },
+		{ text: (n) => `The wildest thing on the walls at ${n}`, type: 'find_fast' },
+		{ text: (n) => `Your best dance move at ${n}`, type: 'creative' }
+	]],
 	[/bowling|amusement|arcade|cinema|movie|zoo|aquarium/i, [
 		{ text: (n) => `The sign at ${n}, with your best tourist pose`, type: 'place' },
 		{ text: (n) => `The most fun-looking moment at ${n}`, type: 'creative' },
@@ -174,6 +183,8 @@ const landmark: Template[] = [
 function templatesFor(kind?: string): Template[] {
 	return byKind.find(([re]) => re.test(kind ?? ''))?.[1] ?? landmark;
 }
+
+const isBar = (kind?: string) => /\b(bar|pub|night ?club|lounge|wine bar|cocktail|brewery|taproom)\b/i.test(kind ?? '');
 
 export const soloPromptId = (p: SoloPlace) => `solo-${hash(p.placeId ?? p.name).toString(36)}`;
 export const isSoloPrompt = (p: GamePrompt) => p.pack === 'solo';
@@ -195,7 +206,7 @@ export function soloPrompt(place: SoloPlace, rating: Rating, variant = 0, text?:
 	return {
 		id: soloPromptId(place) + (variant ? `-v${variant}` : ''),
 		text: text ?? t.text(name(place.name)),
-		rating: ratingAllowed('family', rating) ? 'family' : rating,
+		rating: isBar(place.kind) ? '21plus' : ratingAllowed('family', rating) ? 'family' : rating,
 		occasions: ['solo'],
 		type: t.type,
 		difficulty,
@@ -222,7 +233,19 @@ export function soloPrompts(settings: Pick<GameSettings, 'occasion' | 'explore' 
 	const activity = soloActivity(settings.title ?? '');
 	const nActivity = activity.prompts.length ? Math.min(activity.prompts.length, Math.round(settings.promptCount / 3)) : 0;
 	const byDistance = [...settings.explore.places].sort((a, b) => a.km - b.km);
-	const places = spreadPick(byDistance, settings.promptCount - nActivity).map((p) => soloPrompt(p, settings.rating));
+	// vary the wording, so two landmarks don't both get "The plaque, date or sign at ..."
+	const usedShapes = new Set<string>();
+	const places = spreadPick(byDistance, settings.promptCount - nActivity).map((p) => {
+		for (let v = 0; v < 5; v++) {
+			const next = soloPrompt(p, settings.rating, v);
+			const shape = next.text.replace(name(p.name), '#');
+			if (!usedShapes.has(shape)) {
+				usedShapes.add(shape);
+				return next;
+			}
+		}
+		return soloPrompt(p, settings.rating);
+	});
 	// a mystery spot or two: halfway out and the farthest place
 	const m = mysteryCount(places.length);
 	const at = m === 2 ? [Math.floor(places.length / 2), places.length - 1] : m === 1 ? [places.length - 1] : [];
@@ -287,7 +310,7 @@ export function keepPlace(types: string[]): boolean {
 }
 
 /** Demo places around a point, for the phone-only demo. Their facts say they're placeholders. */
-export function demoPlaces(center: { lat: number; lng: number }, radiusKm: number, activity: SoloActivity = generalActivity): SoloPlace[] {
+export function demoPlaces(center: { lat: number; lng: number }, radiusKm: number, activity: SoloActivity = generalActivity, nightlife = false): SoloPlace[] {
 	const outdoor: [string, string][] = [
 		['Ridge Trailhead', 'Hiking area'],
 		['Lookout Point', 'Tourist attraction'],
@@ -310,7 +333,12 @@ export function demoPlaces(center: { lat: number; lng: number }, radiusKm: numbe
 		['Lanes and Games', 'Bowling alley'],
 		['Hilltop Lookout', 'Tourist attraction']
 	];
-	const names = activity.id === 'bike' || activity.id === 'hike' ? outdoor : general;
+	const bars: [string, string][] = [
+		['The Velvet Lounge', 'Bar'],
+		['Dockside Pub', 'Pub'],
+		['Neon Room', 'Night club']
+	];
+	const names = activity.id === 'bike' || activity.id === 'hike' ? outdoor : nightlife ? [...general.slice(0, 7), ...bars] : general;
 	return names.map(([n, kind], i) => {
 		const angle = (i / names.length) * 2 * Math.PI;
 		const km = radiusKm * (0.15 + 0.08 * i);
