@@ -138,6 +138,8 @@
 
 	const ratings = $derived<Rating[]>(ui.afterDark && occasion !== 'solo' ? ['family', 'teen', '21plus', '18plus'] : ['family', 'teen']);
 	const availablePacks = $derived(packsFor(rating, occasion, ui.afterDark));
+	const themePacks = $derived(availablePacks.filter((p) => p.group !== 'dares'));
+	const dareStyles = $derived(availablePacks.filter((p) => p.group === 'dares'));
 	const cast = $derived(charactersFor(rating));
 	const adult = $derived(rating === '18plus' || rating === '21plus');
 	let adultOk = $state(false);
@@ -463,11 +465,23 @@
 					<span>I'm {rating === '21plus' ? '21' : '18'} or older. Each player confirms their own age before joining.</span>
 				</label>
 			{/if}
-			<div class="chips">
-				{#each availablePacks as p (p.id)}
-					<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} aria-describedby="pack-{p.id}">{p.name}<span class="sr-only" id="pack-{p.id}">{p.blurb}</span></button>
-				{/each}
+			<div class="field"><span>Prompt packs</span>
+				<div class="chips">
+					{#each themePacks as p (p.id)}
+						<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} aria-describedby="pack-{p.id}">{p.name}<span class="sr-only" id="pack-{p.id}">{p.blurb}</span></button>
+					{/each}
+				</div>
 			</div>
+			{#if dareStyles.length}
+				<div class="field"><span>Dare styles (optional)</span>
+					<div class="chips">
+						{#each dareStyles as p (p.id)}
+							<button class="chip" aria-pressed={packs.includes(p.id)} onclick={() => togglePack(p.id)} aria-describedby="pack-{p.id}">{p.name}<span class="sr-only" id="pack-{p.id}">{p.blurb}</span></button>
+						{/each}
+					</div>
+					{#if dareStyles.some((p) => packs.includes(p.id))}<p class="muted small">{dareStyles.filter((p) => packs.includes(p.id)).map((p) => p.blurb).join(' · ')}</p>{/if}
+				</div>
+			{/if}
 		</section>
 
 		<section class="panel stack">

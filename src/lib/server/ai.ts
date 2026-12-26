@@ -238,7 +238,7 @@ const promptSchema = {
  */
 export async function draftPrompts(settings: GameSettings, aiCount = 4): Promise<GamePrompt[]> {
 	const base = buildPromptList(settings);
-	if (!enabled.claude || settings.rating === '18plus') return base; // 18+ uses the hand-checked After Dark pack only
+	if (!enabled.claude) return base;
 	// Road trips with a planned route: one prompt per chosen town or landmark along the drive.
 	const spots = settings.route ? spreadPick(settings.route.spots, routePromptCount(settings)) : [];
 	const spotList = spots.map((sp, i) => `${i}: ${sp.name.replace(/\s*\(demo[^)]*\)/i, '')} (${sp.kind}, about ${Math.round(sp.alongKm * 0.62)} miles into the drive)`).join('\n');
@@ -256,11 +256,18 @@ road trips: nothing for the driver, mark car prompts passengers_only; prompts se
 shootable from a passenger seat while driving past (passengers_only true), unless they clearly say "at a stop";
 never claim facts about a real place you aren't sure of; never reward drinking more or faster.
 Rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.
+Write for grown-ups' sense of humor in every game, even family ones: clever, cinematic, observational, with a twist
+or a constraint that makes the photo funny (for example "The most suspicious item in the fridge, presented like evidence").
+Never juvenile or middle-school humor, never stock ideas like "something red".
+Theme packs whose names end in "dares" are dare styles: write dares in that style.
 For games rated 21plus, anything goes for the players: raunchy, filthy, explicit sexual humor and innuendo, bold dares
 between players, partial undress (shirtless, underwear waistbands, body-shot poses), drinking-game chaos, and dares that
 pull in the bartender and people nearby who join in knowingly (posing, signing, toasting, dancing). Be specific and
 surprising, never stock. Write no disclaimers or hedges in the prompt text. Don't ask for full nudity or sex acts on
-camera, never sneaky photos of people who aren't in on it, nothing illegal, and never points for drinking more or faster.`,
+camera, never sneaky photos of people who aren't in on it, nothing illegal, and never points for drinking more or faster.
+For games rated 18plus: flirty, filthy innuendo and suggestive dares, partial undress (shirtless, underwear over clothes),
+chemistry between players and with people nearby who join in knowingly. Some players may be under 21, so never mention
+alcohol or drinking. No nudity or sex acts on camera, and never pressure anyone.`,
 				messages: [
 					{
 						role: 'user',
