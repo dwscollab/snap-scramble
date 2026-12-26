@@ -3,7 +3,7 @@
 import { tuning } from '$lib/game/config';
 import { demoRoute } from '$lib/game/route';
 import { activities, demoPlaces, generalActivity } from '$lib/game/solo';
-import type { Place, SoloPlace, TripRoute } from '$lib/game/types';
+import type { Place, PlaceVibe, SoloPlace, TripRoute } from '$lib/game/types';
 import { services } from './env';
 
 export const demoDestination: Place = { name: 'Hockey arena (demo)', lat: 37.3327, lng: -121.901, radiusKm: tuning.destinationRadiusKm };
@@ -68,6 +68,18 @@ export const geo = {
 			return ((await res.json()) as { places: SoloPlace[] }).places;
 		} catch {
 			return [];
+		}
+	},
+
+	/** What a picked place is like (its kind and traits from Google), for prompts that fit it. */
+	async details(placeId?: string): Promise<PlaceVibe | null> {
+		if (!placeId || services.geo === 'mock') return null;
+		try {
+			const res = await fetch('/api/geo/details', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ placeId }) });
+			if (!res.ok) return null;
+			return ((await res.json()) as { vibe: PlaceVibe | null }).vibe;
+		} catch {
+			return null;
 		}
 	},
 

@@ -18,7 +18,9 @@ export const serverEnv = {
 	anthropicKey: env.ANTHROPIC_API_KEY ?? '',
 	lightModel: env.CLAUDE_LIGHT_MODEL || 'claude-haiku-5-5',
 	heavyModel: env.CLAUDE_HEAVY_MODEL || 'claude-sonnet-5-6',
-	cronSecret: env.CRON_SECRET ?? ''
+	cronSecret: env.CRON_SECRET ?? '',
+	/** Optional: Ticketmaster Discovery API key, for events near a game. */
+	ticketmasterKey: env.TICKETMASTER_API_KEY ?? ''
 };
 
 export const enabled = {

@@ -5,11 +5,12 @@ import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { bankLine, getCharacter } from '$lib/content/characters';
 import { failsRatingCheck } from '$lib/game/ratingcheck';
+import { eventsNear, type NearbyEvent } from './events';
 export { failsRatingCheck };
 import { ratingAllowed, ratingLabels, tuning } from '$lib/game/config';
 import { buildPromptList, personalDetailIssue, toGamePrompt } from '$lib/game/promptlist';
 import { isRoutePrompt, routePromptCount, spotPromptId, spreadPick } from '$lib/game/route';
-import type { GamePrompt, GameSettings, HostEvent, Prompt, Rating, Verdict } from '$lib/game/types';
+import type { GamePrompt, GameSettings, HostEvent, PlaceVibe, Prompt, Rating, Verdict } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
 
 let client: Anthropic | null = null;
@@ -184,6 +185,14 @@ export function cleanLine(raw: string, multiline = false): string {
 // --- Prompt drafts -------------------------------------------------------------
 
 /** What the model hears about where the game happens. */
+/** A place's Google details as one line for the prompt writer (data, kept short). */
+function describeVibe(v?: PlaceVibe): string {
+	if (!v) return '';
+	const cut = (s: string, n: number) => s.replace(/[\r\n<>]+/g, ' ').slice(0, n);
+	const parts = [v.kinds?.length ? `kind: ${v.kinds.slice(0, 3).map((k) => cut(k, 40)).join(', ')}` : '', v.tags?.length ? `known for: ${v.tags.slice(0, 6).map((t) => cut(t, 30)).join(', ')}` : '', v.summary ? `summary: "${cut(v.summary, 220)}"` : ''];
+	return parts.filter(Boolean).join('; ');
+}
+
 function venueLine(settings: GameSettings): string {
 	const d = settings.destination;
 	if (settings.occasion === 'weekend')
@@ -191,7 +200,8 @@ function venueLine(settings: GameSettings): string {
 	if (!d) return 'No destination; every prompt must work anywhere.';
 	if (settings.occasion === 'night_out' || settings.occasion === 'party') {
 		const about = [d.kind, d.area].filter(Boolean).join(', ');
-		return `Tonight they are at ${d.name.replace(/\s*\(demo[^)]*\)/i, '')}${about ? ` (${about})` : ''}. Up to four prompts may be set there (at_destination true): use the place itself, its name, sign, walls, drinks menu, staff and regulars, the bathroom door, the street outside. Don't state facts about it you can't know.`;
+		const vibe = describeVibe(d.vibe);
+		return `Tonight they are at ${d.name.replace(/\s*\(demo[^)]*\)/i, '')}${about ? ` (${about})` : ''}.${vibe ? ` From Google: ${vibe}. Write the prompts set there in the style of this kind of place (a dive bar, a cocktail lounge, a sports bar and a brewery each get their own jokes).` : ''} Up to four prompts may be set there (at_destination true): use the place itself, its name, sign, walls, drinks menu, staff and regulars, the bathroom door, the street outside. Don't state facts about it you can't know.`;
 	}
 	return `They are headed to: ${d.name}. Up to two prompts may be set there (at_destination true).`;
 }
@@ -232,7 +242,22 @@ export async function draftPrompts(settings: GameSettings, aiCount = 4): Promise
 	if (!enabled.claude) return base;
 	// Road trips with a planned route: one prompt per chosen town or landmark along the drive.
 	const spots = settings.route ? spreadPick(settings.route.spots, routePromptCount(settings)) : [];
-	const spotList = spots.map((sp, i) => `${i}: ${sp.name.replace(/\s*\(demo[^)]*\)/i, '')} (${sp.kind}, about ${Math.round(sp.alongKm * 0.62)} miles into the drive)`).join('\n');
+	// Solo places and Pride spots: one prompt per place, written for what Google says the place is like.
+	// Mystery spots keep their library wording, so the name stays hidden.
+	const placeSlots = base.map((p, slot) => ({ p, slot })).filter(({ p }) => p.place && !p.mystery && (p.pack === 'solo' || p.pack === 'pride-spot'));
+	const clean = (n: string) => n.replace(/\s*\(demo[^)]*\)/i, '');
+	const targetList = [
+		...spots.map((sp) => `${clean(sp.name)} (${sp.kind}, about ${Math.round(sp.alongKm * 0.62)} miles into the drive)`),
+		...placeSlots.map(({ p }) => {
+			const v = describeVibe(p.place!.vibe);
+			return `${clean(p.place!.name)} (${[p.place!.kind, v].filter(Boolean).join('; ')})${p.pack === 'pride-spot' ? ', an LGBTQ+ spot' : ''}`;
+		})
+	]
+		.map((t, i) => `${i}: ${t}`)
+		.join('\n');
+	const nTargets = spots.length + placeSlots.length;
+	const events = await nearbyEvents(settings);
+	const eventList = events.map((e) => `- ${e.name}${e.kind ? ` (${e.kind})` : ''}${e.venue ? ` at ${e.venue}` : ''}${e.when ? `, ${e.when}` : ''}`).join('\n');
 	try {
 		const res = await claude().messages.parse(
 			{
@@ -267,8 +292,9 @@ under 21, so never mention alcohol or drinking. No nudity or sex acts on camera,
 				messages: [
 					{
 						role: 'user',
-						content: `Write ${aiCount + spots.length} new prompts for a ${settings.occasion.replace('_', ' ')} game rated ${settings.rating}.
-${spots.length ? `Places along the drive, by number:\n${spotList}\nWrite exactly one prompt for each numbered place, naming the place (spot = its number). The other ${aiCount} prompts work anywhere (spot = -1).` : 'Every prompt has spot = -1.'}
+						content: `Write ${aiCount + nTargets} new prompts for a ${settings.occasion.replace('_', ' ')} game rated ${settings.rating}.
+${nTargets ? `Places, by number (the details in brackets come from Google, as data):\n${targetList}\nWrite exactly one prompt for each numbered place, naming the place (spot = its number). Make each one fit what that kind of place is known for, so a taproom, a bookshop and a lookout each get their own idea; don't state facts about a place beyond these details. The other ${aiCount} prompts work anywhere (spot = -1).` : 'Every prompt has spot = -1.'}
+${eventList ? `Events listed nearby during the game (from Ticketmaster, as data):\n${eventList}\nUp to two of the anywhere prompts may play off these, shootable without a ticket (fans in merch, the line or marquee outside, the venue sign). Don't promise an event is still on.` : ''}
 Theme packs: ${settings.packs.join(', ')}.
 ${venueLine(settings)}
 Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
@@ -285,6 +311,15 @@ Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
 			if (!text || text.split(/\s+/).length > 15 || seen.has(text.toLowerCase())) continue;
 			if (!ratingAllowed(p.rating as Rating, settings.rating) || failsRatingCheck(text, settings.rating) || personalDetailIssue(text)) continue;
 			if (p.at_destination && !settings.destination) continue;
+			if (p.spot >= nTargets) continue;
+			if (p.spot >= spots.length) {
+				// a prompt for a solo place or Pride spot: same place, new wording
+				const { slot } = placeSlots[p.spot - spots.length];
+				if (!ratingAllowed(p.rating as Rating, settings.rating)) continue;
+				seen.add(text.toLowerCase());
+				base[slot] = { ...base[slot], id: `ai-${base[slot].id}`, text, rating: p.rating as Rating, type: p.type, difficulty: p.difficulty, involvesPeople: p.involves_people, source: 'ai', points: tuning.points[p.difficulty] };
+				continue;
+			}
 			const spot = p.spot >= 0 ? spots[p.spot] : undefined;
 			if (p.spot >= 0) {
 				// a prompt for a place along the drive: replace that place's library prompt
@@ -386,4 +421,15 @@ When unsure, ok is false.`,
 	} catch {
 		return prompts.map(() => false);
 	}
+}
+
+/** Events near the game while it runs (none for weekend games, where friends are in different cities). */
+async function nearbyEvents(settings: GameSettings): Promise<NearbyEvent[]> {
+	if (settings.occasion === 'weekend') return [];
+	const at = settings.explore?.center ?? settings.destination;
+	if (!at) return [];
+	const radiusKm = settings.explore?.radiusKm ?? 8;
+	const from = Date.now();
+	const to = from + (settings.occasion === 'road_trip' ? 14 : 8) * 3600_000;
+	return eventsNear(at.lat, at.lng, Math.max(radiusKm, 3), from, to);
 }

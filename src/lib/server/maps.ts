@@ -3,7 +3,7 @@
 import { tuning } from '$lib/game/config';
 import { decodePolyline, encodePolyline, pathLengthKm, pickSpots, pointAlong, thinPath, type SpotCandidate } from '$lib/game/route';
 import { generalActivity, kmBetween, suggestable } from '$lib/game/solo';
-import type { Place, PlaceFact, SoloPlace, TripRoute } from '$lib/game/types';
+import type { Place, PlaceFact, PlaceVibe, SoloPlace, TripRoute } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
 
 export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
@@ -177,7 +177,68 @@ export async function planTrip(start: Place, destination: Place, stops: Place[])
 
 const NEARBY_FALLBACK_TYPES = ['tourist_attraction', 'museum', 'park', 'cafe'];
 
-type NearbyPlace = { id: string; types?: string[]; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string }; editorialSummary?: { text: string } };
+type Traits = {
+	editorialSummary?: { text: string };
+	generativeSummary?: { overview?: { text: string } };
+	priceLevel?: string;
+	servesBeer?: boolean;
+	servesWine?: boolean;
+	servesCocktails?: boolean;
+	servesBrunch?: boolean;
+	liveMusic?: boolean;
+	goodForWatchingSports?: boolean;
+	goodForGroups?: boolean;
+	outdoorSeating?: boolean;
+	allowsDogs?: boolean;
+	menuForChildren?: boolean;
+};
+type NearbyPlace = Traits & { id: string; types?: string[]; displayName?: { text: string }; location?: { latitude: number; longitude: number }; primaryTypeDisplayName?: { text: string } };
+
+/** Fields that describe what a place is like. All are in the same Places tier as the editorial summary we already ask for. */
+const TRAIT_FIELDS = ['editorialSummary', 'priceLevel', 'servesBeer', 'servesWine', 'servesCocktails', 'servesBrunch', 'liveMusic', 'goodForWatchingSports', 'goodForGroups', 'outdoorSeating', 'allowsDogs', 'menuForChildren'];
+
+const GENERIC_TYPES = /^(point_of_interest|establishment|food|store|premise|political|locality|geocode|health)$/;
+const PRICE: Record<string, string> = { PRICE_LEVEL_INEXPENSIVE: 'cheap', PRICE_LEVEL_MODERATE: 'mid-priced', PRICE_LEVEL_EXPENSIVE: 'upscale', PRICE_LEVEL_VERY_EXPENSIVE: 'very upscale' };
+
+/** What a place is like, in plain words, from Google's fields. */
+export function vibeFrom(p: Traits & { types?: string[]; primaryTypeDisplayName?: { text: string } }): PlaceVibe {
+	const kinds = [p.primaryTypeDisplayName?.text, ...(p.types ?? []).filter((t) => !GENERIC_TYPES.test(t)).map((t) => t.replace(/_/g, ' '))]
+		.filter((k): k is string => !!k)
+		.filter((k, i, a) => a.findIndex((x) => x.toLowerCase() === k.toLowerCase()) === i)
+		.slice(0, 4);
+	const tags = [
+		p.servesCocktails && 'cocktails',
+		p.servesBeer && 'beer',
+		p.servesWine && 'wine',
+		p.servesBrunch && 'brunch',
+		p.liveMusic && 'live music',
+		p.goodForWatchingSports && 'sports on TV',
+		p.goodForGroups && 'good for groups',
+		p.outdoorSeating && 'outdoor seating',
+		p.allowsDogs && 'dog friendly',
+		p.menuForChildren && 'kid friendly',
+		p.priceLevel && PRICE[p.priceLevel]
+	].filter((t): t is string => !!t);
+	const summary = (p.generativeSummary?.overview?.text ?? p.editorialSummary?.text)?.trim();
+	return { kinds, tags, ...(summary ? { summary: firstSentence(summary) } : {}) };
+}
+
+/**
+ * Place Details for one place the host picked (the bar for a night out, a Pride spot):
+ * what kind of place it is and what it's known for. One call per pick, in the
+ * Place Details Enterprise + Atmosphere tier.
+ */
+export async function placeVibe(placeId: string): Promise<PlaceVibe | null> {
+	if (!enabled.google || !/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) return null;
+	const res = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+		headers: { 'X-Goog-Api-Key': serverEnv.googleServerKey, 'X-Goog-FieldMask': ['types', 'primaryTypeDisplayName', 'generativeSummary', ...TRAIT_FIELDS].join(',') }
+	});
+	if (!res.ok) {
+		console.error('Place details failed', res.status, await res.text().catch(() => ''));
+		return null;
+	}
+	return vibeFrom((await res.json()) as NearbyPlace);
+}
 
 async function nearbySearch(lat: number, lng: number, radiusKm: number, types: string[]): Promise<{ ok: boolean; status: number; places: NearbyPlace[] }> {
 	const res = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
@@ -185,7 +246,7 @@ async function nearbySearch(lat: number, lng: number, radiusKm: number, types: s
 		headers: {
 			'content-type': 'application/json',
 			'X-Goog-Api-Key': serverEnv.googleServerKey,
-			'X-Goog-FieldMask': 'places.id,places.types,places.displayName,places.location,places.primaryTypeDisplayName,places.editorialSummary'
+			'X-Goog-FieldMask': ['id', 'types', 'displayName', 'location', 'primaryTypeDisplayName', ...TRAIT_FIELDS].map((f) => `places.${f}`).join(',')
 		},
 		body: JSON.stringify({
 			includedTypes: types,
@@ -216,7 +277,7 @@ export async function nearbyPlaces(lat: number, lng: number, radiusKm: number, w
 		seen.add(name.toLowerCase());
 		const at = { lat: p.location.latitude, lng: p.location.longitude };
 		const summary = p.editorialSummary?.text?.trim();
-		places.push({ name, ...at, placeId: p.id, kind: p.primaryTypeDisplayName?.text, km: Math.round(kmBetween({ lat, lng }, at) * 100) / 100, fact: summary ? { text: firstSentence(summary), source: 'Google' } : null });
+		places.push({ name, ...at, placeId: p.id, kind: p.primaryTypeDisplayName?.text, km: Math.round(kmBetween({ lat, lng }, at) * 100) / 100, fact: summary ? { text: firstSentence(summary), source: 'Google' } : null, vibe: vibeFrom(p) });
 		if (places.length >= want + 4) break;
 	}
 	// Wikipedia facts for places Google has no description for (a few lookups at most).

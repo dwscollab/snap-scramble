@@ -82,6 +82,9 @@
 		const found = near ? await geo.pride(near) : [];
 		findingPride = false;
 		prideSpots = found.slice(0, 3);
+		// what each spot is like, for prompts that fit it
+		const withVibe = await Promise.all(prideSpots.map(async (sp) => ({ ...sp, vibe: sp.vibe ?? (await geo.details(sp.placeId)) ?? undefined })));
+		if (prideSpots.every((sp, i) => sp.name === withVibe[i].name)) prideSpots = withVibe;
 		prideNote = !near ? 'Your location is off. Pick a venue above, then try again.' : found.length ? null : 'No LGBTQ+ spots turned up nearby on Google.';
 	}
 	// solo explorer: where you start, how far you'll go, and the real places found there
@@ -153,6 +156,15 @@
 		if (exploreCenter) void findPlaces();
 	}
 	let destination = $state<Place | null>(null);
+	// a night out or party at a picked place: look up what kind of place it is, so prompts fit it
+	$effect(() => {
+		const d = destination;
+		if (!d?.placeId || d.vibe || (occasion !== 'night_out' && occasion !== 'party')) return;
+		void geo.details(d.placeId).then((vibe) => {
+			if (vibe && destination && destination.placeId === d.placeId) destination = { ...destination, vibe };
+		});
+	});
+	const vibeLine = (v?: Place['vibe']) => [...(v?.kinds ?? []).slice(0, 1), ...(v?.tags ?? []).slice(0, 3)].join(' · ');
 	let destQuery = $state('');
 	let destResults = $state<Place[]>([]);
 	// road trip: where you start, optional stops, and the planned drive
@@ -494,7 +506,7 @@
 					</div>
 				{/if}
 				{#if destination}
-					<p class="small">Tonight: <strong>{destination.name}</strong>{destination.kind ? ` (${destination.kind.toLowerCase()})` : ''} <button class="btn small quiet" onclick={() => (destination = null)} aria-label="Clear the place">Clear</button></p>
+					<p class="small">Tonight: <strong>{destination.name}</strong>{destination.vibe ? ` · ${vibeLine(destination.vibe)}` : destination.kind ? ` (${destination.kind.toLowerCase()})` : ''} <button class="btn small quiet" onclick={() => (destination = null)} aria-label="Clear the place">Clear</button></p>
 				{/if}
 			{/if}
 		</section>

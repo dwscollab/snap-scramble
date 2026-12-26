@@ -180,7 +180,9 @@ const landmark: Template[] = [
 	{ text: (n) => `${n}, with you in the frame`, type: 'place' },
 	{ text: (n) => `${n} from an angle nobody else shoots`, type: 'creative' }
 ];
-function templatesFor(kind?: string): Template[] {
+function templatesFor(kind: string | undefined, rating: Rating): Template[] {
+	// bar prompts are 21+, so below that a bar or brewery gets the landmark ideas
+	if (isBar(kind) && rating !== '21plus') return landmark;
 	return byKind.find(([re]) => re.test(kind ?? ''))?.[1] ?? landmark;
 }
 
@@ -200,19 +202,19 @@ export function placeRadiusKm(kind?: string): number {
 }
 
 export function soloPrompt(place: SoloPlace, rating: Rating, variant = 0, text?: string): GamePrompt {
-	const bank = templatesFor(place.kind);
+	const bank = templatesFor(place.kind, rating);
 	const t = bank[(hash(place.name) + variant) % bank.length];
 	const difficulty = difficultyFor(place.km);
 	return {
 		id: soloPromptId(place) + (variant ? `-v${variant}` : ''),
 		text: text ?? t.text(name(place.name)),
-		rating: isBar(place.kind) ? '21plus' : ratingAllowed('family', rating) ? 'family' : rating,
+		rating: isBar(place.kind) && rating === '21plus' ? '21plus' : ratingAllowed('family', rating) ? 'family' : rating,
 		occasions: ['solo'],
 		type: t.type,
 		difficulty,
 		source: text ? 'ai' : 'library',
 		pack: 'solo',
-		place: { name: place.name, lat: place.lat, lng: place.lng, radiusKm: placeRadiusKm(place.kind), placeId: place.placeId, kind: place.kind },
+		place: { name: place.name, lat: place.lat, lng: place.lng, radiusKm: placeRadiusKm(place.kind), placeId: place.placeId, kind: place.kind, ...(place.vibe ? { vibe: place.vibe } : {}) },
 		fact: place.fact ?? null,
 		points: tuning.points[difficulty]
 	};

@@ -10,6 +10,15 @@ export type Verdict = 'pass' | 'unsure' | 'fail';
 export type PhotoStatus = 'judging' | 'pass' | 'fail' | 'voting' | 'host';
 export type GameStatus = 'lobby' | 'live' | 'favorites' | 'ended';
 
+/** What a place is like, from Google: its kinds, a short summary and a few traits. Used to write prompts that fit it. */
+export interface PlaceVibe {
+	/** Readable kinds, like "Cocktail bar" or "Sports bar". */
+	kinds?: string[];
+	summary?: string;
+	/** Traits like "live music", "sports on TV", "cocktails", "$$$". */
+	tags?: string[];
+}
+
 export interface Place {
 	name: string;
 	lat: number;
@@ -18,6 +27,8 @@ export interface Place {
 	placeId?: string;
 	/** What kind of place it is, from Google (for example "Bar" or "Brewpub"). */
 	kind?: string;
+	/** What it's like, from Google, for prompts that fit the place. */
+	vibe?: PlaceVibe;
 	/** A short address or neighborhood, for prompts about the street outside. */
 	area?: string;
 }
@@ -133,6 +144,8 @@ export interface SoloPlace {
 	placeId?: string;
 	/** Google's place type, like "Park" or "Museum". */
 	kind?: string;
+	/** What it's like, from Google, for prompts that fit the place. */
+	vibe?: PlaceVibe;
 	/** Straight-line distance from where you start, in km. */
 	km: number;
 	fact?: PlaceFact | null;

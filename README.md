@@ -125,6 +125,11 @@ The app sends cookieless page views to Vercel Web Analytics once it's turned on:
 2. Create a **browser key** restricted to your Vercel domains (HTTP referrers) and to the Maps JavaScript API: `PUBLIC_GOOGLE_MAPS_KEY`. Optionally create a Map ID for styled maps: `PUBLIC_GOOGLE_MAP_ID`.
 3. Create a **server key** restricted to Geocoding API, Places API (New) and Routes API: `GOOGLE_MAPS_SERVER_KEY`, and set `PUBLIC_GEO_MODE=server`.
 4. Set budget alerts. Family-scale use stays inside the free monthly allowances.
+5. What each lookup costs (Google's prices, Dec 2026). Solo explorer's place search asks for each place's summary and traits (what it serves, live music, sports on TV, price), which puts it in the Nearby Search Enterprise + Atmosphere tier: 1,000 free a month, then $40 per 1,000. Picking the bar for a night out, or finding Pride spots, adds one Place Details call per place (Enterprise + Atmosphere: 1,000 free a month, then $25 per 1,000). Destination and route searches stay in the cheaper Pro tier (5,000 free a month).
+
+### 4b. Nearby events (optional)
+
+Create a free key at developer.ticketmaster.com (5,000 calls a day) and add it as `TICKETMASTER_API_KEY`. When it's set, each AI prompt draft looks up concerts, games and shows near the game for the next few hours, and up to two prompts can play off them. Weekend games skip it, since friends are in different cities.
 
 ### 5. Claude
 

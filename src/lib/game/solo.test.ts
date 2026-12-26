@@ -81,3 +81,12 @@ describe('place wording', () => {
 		for (const p of list) expect(p.text).not.toMatch(/Trailhead's sign or trailhead/);
 	});
 });
+
+describe('bars on solo outings', () => {
+	it('only get 21+ bar prompts in 21+ games', async () => {
+		const { soloPrompt } = await import('./solo');
+		const bar = { name: 'Dockside Pub', lat: 37.3, lng: -121.9, kind: 'Pub', km: 0.4 };
+		expect(soloPrompt(bar, 'family').rating).toBe('family');
+		expect(soloPrompt(bar, '21plus').rating).toBe('21plus');
+	});
+});
