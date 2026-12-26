@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { ui } from '$lib/ui/theme.svelte';
+	import AppMark from '$lib/components/AppMark.svelte';
 	import { isMock } from '$lib/services/env';
 	import type { GameSnapshot } from '$lib/game/types';
 
@@ -38,12 +39,12 @@
 
 <main class="wrap home">
 	<header class="top">
+		<AppMark size={48} />
 		{#if ui.afterDark}
 			<p class="eyebrow">After Dark</p>
 			<h1>Snap Scramble</h1>
 			<p class="lead">Dares, last calls and a camera. Bring the crew.</p>
 		{:else}
-			<span class="mark" aria-hidden="true"></span>
 			<h1>Snap<br />Scramble</h1>
 			<p class="lead">Photo hunts for road trips, parties and nights out.</p>
 		{/if}
@@ -92,13 +93,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-	}
-	.mark {
-		width: 36px;
-		height: 36px;
-		border-radius: 9px;
-		background: var(--accent);
-		margin-bottom: 4px;
 	}
 	.eyebrow {
 		margin: 0;
