@@ -40,6 +40,8 @@ export const packs: Pack[] = [
 	{ id: 'solo18', name: 'Solo after dark, 18+', rating: '18plus', occasions: ['solo'], blurb: 'Cheeky and flirty on your own, no drinking needed', afterDark: true },
 	{ id: 'poses21', name: 'Pose dares, 21+', group: 'dares', rating: '21plus', occasions: ['night_out', 'party', 'weekend', 'solo'], blurb: 'Stick-figure poses to copy; the explicit ones only show up at home and on weekends', afterDark: true },
 	{ id: 'poses18', name: 'Pose dares, 18+', group: 'dares', rating: '18plus', occasions: ['night_out', 'party', 'weekend', 'solo'], blurb: 'Stick-figure poses to copy; the explicit ones only show up at home and on weekends', afterDark: true },
+	{ id: 'road21', name: 'Backseat, 21+', rating: '21plus', occasions: ['road_trip'], blurb: 'Filthy minds, clean driving record: innuendo for passengers and pit stops', afterDark: true },
+	{ id: 'road18', name: 'Backseat, 18+', rating: '18plus', occasions: ['road_trip'], blurb: 'Filthy minds, clean driving record: innuendo for passengers and pit stops', afterDark: true },
 	{ id: 'pride21', name: 'Pride night, 21+', rating: '21plus', occasions: ['night_out', 'party', 'weekend', 'solo'], blurb: 'For LGBTQ+ and queer crews: drag, ballroom, chosen family and queer spots nearby', afterDark: true },
 ];
 
@@ -802,6 +804,50 @@ export const library: Prompt[] = [
 		["Strike this pose: the wheelbarrow, with filthy intent", 'group', 'hard', { pose: 'wheelbarrow', duo: true, privateOnly: true }],
 		["Strike this pose: the chair straddle, lap-dance energy", 'group', 'medium', { pose: 'straddle', duo: true, privateOnly: true }],
 		["Strike this pose: pinned against the wall, legs wrapped", 'group', 'hard', { pose: 'wall', duo: true, privateOnly: true }]
+	]),
+	...pack('road21', [
+		["Your most scandalous backseat glance, straight into the camera", 'creative', 'easy', { ...P, ...L }],
+		["A billboard that sounds filthy out of context", 'find_fast', 'medium', P],
+		["A gas station snack, posed like it's on a first date", 'creative', 'easy'],
+		["Your crew as a steamy trucker romance novel cover, at a stop", 'group', 'medium'],
+		["The most suggestively shaped thing at a rest stop", 'find_fast', 'medium'],
+		["A road sign that would make a perfect safe word", 'find_fast', 'medium', P],
+		["Your 'we are not stopping here' face at a motel sign", 'creative', 'medium', P],
+		["Two passengers recreating a steamy drive-in movie poster", 'group', 'easy', { ...P, ...L }],
+		["The car feature with the dirtiest-sounding name, shown proudly", 'object', 'easy', P],
+		["A town name that sounds like something you'd do in the backseat", 'find_fast', 'hard', P],
+		["Your crew at a stop, posed like a scandalous family holiday card", 'group', 'medium'],
+		["The most innuendo-packed item on a diner menu, held up proudly", 'object', 'medium'],
+		["Your most seductive pose at a gas pump", 'creative', 'easy'],
+		["Something at a truck stop you could never explain to your mother", 'find_fast', 'medium'],
+		["A passenger's best walk of shame out of a gas station", 'creative', 'easy'],
+		["The backseat staged like a crime scene of passion", 'creative', 'medium', P],
+		["A cow, horse or goat giving you bedroom eyes", 'find_fast', 'hard', P],
+		["The dirtiest-sounding exit or street name on the drive", 'find_fast', 'medium', P],
+		["A passenger seduced by their own seatbelt", 'creative', 'easy', { ...P, ...L }],
+		["Your crew's most shameless rest-stop group portrait", 'group', 'easy']
+	]),
+	...pack('road18', [
+		["Your most scandalous backseat glance, straight into the camera", 'creative', 'easy', { ...P, ...L }],
+		["A billboard that sounds filthy out of context", 'find_fast', 'medium', P],
+		["A gas station snack, posed like it's on a first date", 'creative', 'easy'],
+		["Your crew as a steamy trucker romance novel cover, at a stop", 'group', 'medium'],
+		["The most suggestively shaped thing at a rest stop", 'find_fast', 'medium'],
+		["A road sign that would make a perfect safe word", 'find_fast', 'medium', P],
+		["Your 'we are not stopping here' face at a motel sign", 'creative', 'medium', P],
+		["Two passengers recreating a steamy drive-in movie poster", 'group', 'easy', { ...P, ...L }],
+		["The car feature with the dirtiest-sounding name, shown proudly", 'object', 'easy', P],
+		["A town name that sounds like something you'd do in the backseat", 'find_fast', 'hard', P],
+		["Your crew at a stop, posed like a scandalous family holiday card", 'group', 'medium'],
+		["The most innuendo-packed item on a diner menu, held up proudly", 'object', 'medium'],
+		["Your most seductive pose at a gas pump", 'creative', 'easy'],
+		["Something at a truck stop you could never explain to your mother", 'find_fast', 'medium'],
+		["A passenger's best walk of shame out of a gas station", 'creative', 'easy'],
+		["The backseat staged like a crime scene of passion", 'creative', 'medium', P],
+		["A cow, horse or goat giving you bedroom eyes", 'find_fast', 'hard', P],
+		["The dirtiest-sounding exit or street name on the drive", 'find_fast', 'medium', P],
+		["A passenger seduced by their own seatbelt", 'creative', 'easy', { ...P, ...L }],
+		["Your crew's most shameless rest-stop group portrait", 'group', 'easy']
 	])
 ];
 
@@ -816,8 +862,8 @@ export function packsFor(rating: Rating, occasion: string, afterDark: boolean): 
 
 /** The adult pack a 21+ or 18+ game starts with for this occasion, if any. */
 export function adultPackFor(rating: Rating, occasion: Occasion): string | null {
-	if (rating === '21plus') return occasion === 'party' ? 'houseparty' : occasion === 'solo' ? 'solo21' : 'bar';
-	if (rating === '18plus') return occasion === 'solo' ? 'solo18' : 'afterdark';
+	if (rating === '21plus') return occasion === 'party' ? 'houseparty' : occasion === 'solo' ? 'solo21' : occasion === 'road_trip' ? 'road21' : 'bar';
+	if (rating === '18plus') return occasion === 'solo' ? 'solo18' : occasion === 'road_trip' ? 'road18' : 'afterdark';
 	return null;
 }
 
