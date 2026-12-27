@@ -71,7 +71,6 @@ describe('photos the judge flags for nudity', () => {
 		const fam = { rating: 'family' } as Game;
 		expect(photoView(waiting, fam, 'b', false, 2000)).toBe('hidden');
 		expect(photoView(waiting, fam, 'a', false, 2000)).toBe('checking');
-		expect(photoView({ ...waiting, placeCheck: 'out' } as Photo, fam, 'b', false, 2000)).toBe('show');
 		expect(photoView(waiting, g, 'b', false, 1000 + 4 * 60_000)).toBe('blur');
 		expect(photoView({ ...photo, judge: { verdict: 'pass', reason: '' } } as Photo, fam, 'b', false)).toBe('show');
 	});

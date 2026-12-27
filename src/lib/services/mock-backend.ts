@@ -309,7 +309,8 @@ export function createMockBackend(): Backend {
 			const after = await mutate(gameId, (d) => {
 				d.photos.push(photo);
 			});
-			if (s.game.judging !== 'votes' && photo.placeCheck !== 'out') {
+			// always judged, so nudity is caught even on photos taken too far away or put to a vote
+			{
 				void judgeAndStore(gameId, id, prompt.text, input.judgeImage, s.game.rating, !!input.blurTest);
 			}
 			return after.photos.find((p) => p.id === id)!;

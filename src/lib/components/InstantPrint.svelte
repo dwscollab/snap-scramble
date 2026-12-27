@@ -72,15 +72,22 @@
 		{#if art}
 			{@render art()}
 		{:else if src}
-			<img {src} alt={veiled ? '' : onclick ? '' : alt} loading="lazy" class={{ veiled }} />
+			{#if veiled}
+				<!-- covered: the real photo isn't on the page at all, so nothing can show through or flash -->
+				<div class="cover-panel">
+					{#if checking}
+						<span class="reveal"><span class="chip" role={onclick ? undefined : 'status'}>Checking photo…</span></span>
+					{:else if !onclick}
+						<button type="button" class="reveal" onclick={() => (revealedSrc = src ?? null)}><span class="chip">Sensitive photo. Tap to show</span></button>
+					{:else}
+						<span class="reveal" aria-hidden="true"><span class="chip">Sensitive photo</span></span>
+					{/if}
+				</div>
+			{:else}
+				<img {src} alt={onclick ? '' : alt} loading="lazy" />
+			{/if}
 			{#if onclick}<span class="sr-only">Photo:</span>{/if}
-			{#if veiled && checking}
-				<span class="reveal" role={onclick ? undefined : 'status'}>Checking photo…</span>
-			{:else if veiled && !onclick}
-				<button type="button" class="reveal" onclick={() => (revealedSrc = src ?? null)}>Sensitive photo. Tap to show</button>
-			{:else if veiled}
-				<span class="reveal" aria-hidden="true">Sensitive photo</span>
-			{:else if sensitive && !onclick}
+			{#if !veiled && sensitive && !onclick}
 				<button type="button" class="cover" onclick={() => (revealedSrc = null)}>Cover</button>
 			{/if}
 		{:else}
@@ -113,9 +120,12 @@
 </svelte:element>
 
 <style>
-	img.veiled {
-		filter: blur(28px) saturate(0.6);
-		transform: scale(1.15);
+	.cover-panel {
+		position: absolute;
+		inset: 0;
+		background:
+			radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.06), transparent 55%),
+			linear-gradient(135deg, #1c1720, #2b2430 55%, #19151c);
 	}
 	.cover {
 		position: absolute;
@@ -139,10 +149,17 @@
 		text-align: center;
 		font: 700 0.9375rem var(--body-font);
 		color: #fff;
-		background: rgba(0, 0, 0, 0.55);
+		background: transparent;
 		border: 0;
 		width: 100%;
 		cursor: pointer;
+	}
+	.chip {
+		display: inline-block;
+		padding: 10px 14px;
+		border-radius: 12px;
+		background: rgba(0, 0, 0, 0.5);
+		line-height: 1.3;
 	}
 	.print {
 		display: block;

@@ -51,7 +51,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	// Judge (AI first; a timeout sends the photo to a vote). The AI also looks for nudity
 	// even when the group votes on every photo, so sensitive photos reach the host.
-	if (check !== 'out') {
+	// Always judged, even when it's too far from the place, so nudity is always caught.
+	{
 		const before = (await getSnapshot(s.game.id))!;
 		const judged = await judgePhoto(prompt.text, (body.judgeImage ?? '').slice(0, 400_000));
 		const result = body.blurTest === true ? withBlurTest(judged) : judged;

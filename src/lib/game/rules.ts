@@ -115,7 +115,6 @@ export function photoView(photo: Photo, game: Pick<Game, 'rating'>, viewerId: st
 	const own = !!viewerId && photo.playerId === viewerId;
 	const canSee = own || viewerIsHost || adultGame(game);
 	if (!photo.judge) {
-		if (photo.placeCheck === 'out') return 'show'; // photos too far from the place aren't judged
 		if (now - photo.createdAt > JUDGE_WAIT_MS) return canSee || photo.hostRuling ? 'blur' : 'hidden';
 		return canSee ? 'checking' : 'hidden';
 	}
