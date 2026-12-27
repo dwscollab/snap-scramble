@@ -19,6 +19,8 @@ const config = {
 		paths: { relative: true },
 		// Registered by hand in +layout.svelte so the demo (sandboxed frame) skips it.
 		serviceWorker: { register: false },
+		// Phones that keep a game open notice a new deploy within a minute (see +layout.svelte).
+		version: { pollInterval: demo ? 0 : 60_000 },
 		env: { publicPrefix: 'PUBLIC_' }
 	}
 };
