@@ -11,6 +11,9 @@ import { makeId } from '$lib/game/rules';
 import type { Backend, GameSummary, MyGame } from './backend';
 import { publicEnv } from './env';
 
+/** Gives up on a request after `ms`, so a weak signal can't leave a photo stuck on "Posting". */
+const within = (ms: number) => (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined);
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } });
 	if (!res.ok) {
@@ -22,7 +25,8 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 		}
 		// SvelteKit hides unexpected server errors as "Internal Error"; say something useful instead
 		if (!msg || msg === 'Internal Error') msg = `Something went wrong on our end (error ${res.status}). Try again in a minute.`
-		throw new Error(msg);
+		// the status lets the offline queue keep a photo through a server hiccup (5xx) and drop it on a real refusal (4xx)
+		throw Object.assign(new Error(msg), { status: res.status });
 	}
 	return (await res.json()) as T;
 }
@@ -165,17 +169,19 @@ export function createSupabaseBackend(): Backend {
 			const [img, orig] = await Promise.all([encryptBlob(input.image, k), encryptBlob(input.original, k)]);
 			const { urls, targets } = await api<{ urls: string[]; targets?: { url: string; headers: Record<string, string> }[] }>(`/api/games/${gameId}/upload-url`, {
 				method: 'POST',
-				body: JSON.stringify({ keys: [key, originalKey] })
+				body: JSON.stringify({ keys: [key, originalKey] }),
+				signal: within(20_000)
 			});
 			const put = targets ?? urls.map((url) => ({ url, headers: {} }));
 			const send = (t: { url: string; headers: Record<string, string> }, body: Blob) =>
-				fetch(t.url, { method: 'PUT', body, headers: { 'content-type': 'application/octet-stream', ...t.headers } }).then((r) => {
-					if (!r.ok) throw new Error("The photo didn't upload. Check your signal and try again.");
+				fetch(t.url, { method: 'PUT', body, headers: { 'content-type': 'application/octet-stream', ...t.headers }, signal: within(90_000) }).then((r) => {
+					if (!r.ok) throw Object.assign(new Error("The photo didn't upload. Check your signal and try again."), { status: r.status >= 500 ? r.status : 503 });
 				});
 			await Promise.all([send(put[0], img), send(put[1], orig)]);
 			const { photo } = await api<{ photo: Photo }>(`/api/games/${gameId}/photos`, {
 				method: 'POST',
-				body: JSON.stringify({ promptId: input.promptId, key, originalKey, preset: input.preset, location: input.location, judgeImage: input.judgeImage, blurTest: !!input.blurTest })
+				body: JSON.stringify({ promptId: input.promptId, key, originalKey, preset: input.preset, location: input.location, judgeImage: input.judgeImage, blurTest: !!input.blurTest }),
+				signal: within(55_000)
 			});
 			return photo;
 		},

@@ -350,8 +350,9 @@ How a good prompt reads:
 - Never write permission or consent wording ("with permission", "with their OK", "knowingly"). When other people
   are in the shot, set involves_people true; the app shows an "Ask first" tag.
 - Captions: the app lets a player type a caption onto the photo. Use one only when the joke needs words, at most two
-  per list, phrased like "...with your best pickup line as the caption". Never add a caption to a prompt about the picture.
+  per list, phrased like "...with a one-line movie review as the caption". Never add a caption to a prompt about the picture.
 - Grown-up humor in every game, even family ones: clever, cinematic, observational. Never juvenile, never stock ideas.
+  In family games kids are playing too, so the joke and the task must be easy for a kid in the back seat to get.
 - Originals only (no slogans, lyrics or characters); no real names or personal details; nothing illegal, dangerous or
   trespassing; never claim facts about a real place you aren't sure of; when a prompt names or points to a place, use
   only historic landmarks and fun local businesses, never religious places unless historic.
@@ -359,7 +360,7 @@ How a good prompt reads:
   more or faster, no damage or writing on walls and mirrors.
 
 Good: "The most suspicious item in the fridge, presented like evidence"
-Good: "A billboard that sounds filthy out of context"
+Good (21plus only): "A billboard that sounds filthy out of context"
 Good: "Your crew as a band's album cover, posed against the car"
 Bad: "A bartender-style toast with a roadside flower, with the nearest barista's knowing permission, typed caption"
   (mixes settings, adds permission wording and a caption nobody needs)
@@ -369,6 +370,8 @@ Bad: "The dashboard, staged as the scene of a very suspicious crime" (nothing to
 Bad: "Your car's cup holder, styled as the most risque centerpiece in the world" (vague; a judge can't tell)
 
 Ratings: rate each prompt; when unsure, rate up. Drinking-themed prompts are 21plus.
+family and teen: no innuendo, double meanings, flirting, dating, kissing dares, gross-out or bathroom humor, and
+nothing scary; the raunchy examples here are only for 21plus and 18plus games.
 21plus: anything goes in the wording: raunchy, filthy, explicit sexual humor and innuendo, bold dares between
 players. The action stays discreet enough for a public place: the dirty part lives in the pose or the double meaning,
 not in taking clothes off. Clothes stay on in public. Write no disclaimers or hedges.

@@ -5,7 +5,7 @@ import type { Rating } from './types';
 export function failsRatingCheck(text: string, rating: Rating): boolean {
 	const t = text.toLowerCase();
 	const alcohol = /\b(beer|wine|vodka|whiskey|tequila|drunk|booze|cocktails?|bars?|tipsy|hungover|sober)\b/;
-	const adult = /\b(sex|sexy|naked|nude|hookup|horny|date night)\b/;
+	const adult = /\b(sex|sexy|naked|nude|hookup|horny|date night|filthy|dirty|steamy|scandalous|seductive|sultry|smolder\w*|flirt\w*|lingerie|stripper|striptease|booty|raunchy|naughty|kinky|risqu[eé]|innuendo|pickup lines?|safe words?|walk of shame|bedroom eyes|make out|making out|one night stand)\b/;
 	const swears = /\b(damn|hell|shit|fuck\w*|ass|bitch|crap)\b/;
 	if ((rating === 'family' || rating === 'teen') && (alcohol.test(t) || adult.test(t) || swears.test(t))) return true;
 	if (rating === '18plus' && alcohol.test(t)) return true;

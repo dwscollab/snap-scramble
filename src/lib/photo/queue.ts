@@ -14,9 +14,13 @@ const db = kv<Queued>('snap-scramble-queue', 'uploads');
 let listeners: ((n: number) => void)[] = [];
 let flushing = false;
 
+/** A failure worth trying again later: no signal, a request that timed out, or a server hiccup (5xx). */
 export function looksOffline(err: unknown): boolean {
 	if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
-	return err instanceof TypeError; // fetch network failure
+	if (err instanceof TypeError) return true; // fetch network failure
+	const e = err as { name?: string; status?: number } | null;
+	if (e?.name === 'AbortError' || e?.name === 'TimeoutError') return true;
+	return typeof e?.status === 'number' && (e.status >= 500 || e.status === 408 || e.status === 429);
 }
 
 export async function enqueue(gameId: string, input: SubmitPhotoInput) {
@@ -63,5 +67,13 @@ export async function flush() {
 }
 
 if (typeof window !== 'undefined') {
+	// Phones don't always say when signal comes back (iPhones often stay "online" in a dead zone),
+	// so waiting photos also retry every 30 seconds and whenever the app comes back to the front.
 	addEventListener('online', () => void flush());
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible') void flush();
+	});
+	setInterval(() => {
+		void pendingCount().then((n) => (n ? flush() : undefined));
+	}, 30_000);
 }
