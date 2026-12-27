@@ -35,14 +35,23 @@
 	const blurFor = (p: Photo) => !!game && photoView(p, game, session.playerId, session.isHost) === 'blur';
 	const favCount = (id: string) => s?.favorites.filter((f) => f.photoId === id).length ?? 0;
 	const topPhoto = $derived(passed.length ? [...passed].sort((a, b) => favCount(b.id) - favCount(a.id))[0] : null);
-	// share the best few through the phone's share sheet; blurred photos never go along
-	const shareSet = $derived([...passed].filter((p) => !blurFor(p)).sort((a, b) => favCount(b.id) - favCount(a.id)).slice(0, 6));
+	// share the best few through the phone's share sheet; blurred ones go along only after a tap to show them
+	const shareSet = $derived([...passed].sort((a, b) => favCount(b.id) - favCount(a.id)).slice(0, 6));
+	const blurredInSet = $derived(shareSet.filter((p) => blurFor(p)).length);
+	let askBlurred = $state(false);
 	let sharingBest = $state(false);
 	let shareBestNote = $state('');
-	async function shareBest() {
+	async function shareBest(includeBlurred?: boolean) {
+		if (blurredInSet && includeBlurred === undefined) {
+			askBlurred = true;
+			return;
+		}
+		askBlurred = false;
+		const list = includeBlurred ? shareSet : shareSet.filter((p) => !blurFor(p));
+		if (!list.length) return;
 		sharingBest = true;
 		const { sharePhotos } = await import('$lib/photo/share');
-		const out = await sharePhotos(shareSet.map((p) => ({ url: session.url(p, showOriginal), caption: session.promptText(p.promptId) })), `Our Snap Scramble: ${game?.title ?? 'photo hunt'}`);
+		const out = await sharePhotos(list.map((p) => ({ url: session.url(p, showOriginal), caption: session.promptText(p.promptId) })), `Our Snap Scramble: ${game?.title ?? 'photo hunt'}`);
 		sharingBest = false;
 		shareBestNote = out === 'downloaded' ? 'Saved to your downloads.' : out === 'failed' ? "These photos couldn't be shared. Try again." : '';
 	}
@@ -114,9 +123,18 @@
 			</div>
 			{#if shareSet.length}
 				<div class="row">
-					<button class="btn small" onclick={shareBest} disabled={sharingBest}>{sharingBest ? 'Getting them ready…' : `Share the best ${shareSet.length === 1 ? 'photo' : `${shareSet.length}`}`}</button>
+					<button class="btn small" onclick={() => shareBest()} disabled={sharingBest}>{sharingBest ? 'Getting them ready…' : `Share the best ${shareSet.length === 1 ? 'photo' : `${shareSet.length}`}`}</button>
 					{#if shareBestNote}<span class="small muted" role="status">{shareBestNote}</span>{/if}
 				</div>
+				{#if askBlurred}
+					<div class="panel stack tight" role="group" aria-label="Blurred photos">
+						<p class="small">{blurredInSet === 1 ? '1 of these photos is blurred' : `${blurredInSet} of these photos are blurred`}. Include {blurredInSet === 1 ? 'it' : 'them'} unblurred?</p>
+						<div class="row">
+							<button class="btn small" onclick={() => shareBest(true)}>Show and include</button>
+							<button class="btn small quiet" onclick={() => shareBest(false)}>Leave {blurredInSet === 1 ? 'it' : 'them'} out</button>
+						</div>
+					</div>
+				{/if}
 			{/if}
 			<div class="table">
 				{#each passed as p (p.id)}

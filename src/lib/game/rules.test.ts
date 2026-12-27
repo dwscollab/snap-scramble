@@ -239,3 +239,20 @@ describe('adult packs', () => {
 	});
 });
 
+
+describe('blur test caption', async () => {
+	const { isBlurTest, withBlurTest, blurReason } = await import('./rules');
+	it('only the exact caption triggers it', () => {
+		expect(isBlurTest('#blurtest')).toBe(true);
+		expect(isBlurTest('  #BlurTest ')).toBe(true);
+		expect(isBlurTest('blurtest')).toBe(false);
+		expect(isBlurTest('my #blurtest photo')).toBe(false);
+	});
+	it("blurs the photo and keeps the AI's own call for the host", () => {
+		const j = withBlurTest({ verdict: 'pass', reason: 'A red door' });
+		expect(j).toMatchObject({ sensitive: true, sensitiveBy: 'test', aiSensitive: false });
+		expect(blurReason({ judge: j } as never)).toBe("Blurred by the #blurtest caption. The AI judge's own call: no nudity.");
+		expect(blurReason({ judge: { verdict: 'unsure', reason: '', sensitive: true, sensitiveBy: 'nudity' } } as never)).toBe('Blurred because the AI judge saw nudity.');
+		expect(blurReason({ judge: { verdict: 'pass', reason: '' } } as never)).toBeNull();
+	});
+});

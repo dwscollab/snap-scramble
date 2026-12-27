@@ -3,8 +3,9 @@
 // BroadcastChannel. Simulated "demo players" let one phone try the whole flow.
 import { hostContext, narrate } from '$lib/game/narrator';
 import { communityPrompts, shareCandidates } from '$lib/game/community';
-import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, toggleFavorite } from '$lib/game/rules';
+import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, toggleFavorite, withBlurTest } from '$lib/game/rules';
 import type { Game, GameSnapshot, Photo, Player, Prompt } from '$lib/game/types';
+import type { MyGame } from './backend';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
 import { demoLocation } from '$lib/photo/location';
 import { isLocked, openRoutePrompt } from '$lib/game/route';
@@ -132,8 +133,9 @@ async function putPhoto(gameId: string, key: string, blob: Blob) {
 	await photos.set(`${gameId}/${key}`, stored);
 }
 
-async function judgeAndStore(gameId: string, photoId: string, promptText: string, judgeImage: string, rating: Game['rating']) {
-	const result = await ai.judge({ promptText, imageBase64: judgeImage, rating });
+async function judgeAndStore(gameId: string, photoId: string, promptText: string, judgeImage: string, rating: Game['rating'], blurTest = false) {
+	const judged = await ai.judge({ promptText, imageBase64: judgeImage, rating });
+	const result = blurTest ? withBlurTest(judged) : judged;
 	await mutate(gameId, (s) => {
 		const p = s.photos.find((x) => x.id === photoId);
 		if (p) p.judge = result;
@@ -245,6 +247,25 @@ export function createMockBackend(): Backend {
 			});
 		},
 
+		async myGames() {
+			// Demo: the games saved on this phone.
+			const out: MyGame[] = [];
+			try {
+				for (let i = 0; i < localStorage.length; i++) {
+					const k = localStorage.key(i)!;
+					if (!k.startsWith('snap:game:')) continue;
+					const g = (JSON.parse(localStorage.getItem(k)!) as GameSnapshot).game;
+					out.push({ id: g.id, title: g.title, occasion: g.occasion, rating: g.rating, status: g.status, createdAt: g.createdAt, endedAt: g.endedAt ?? null, role: 'host' });
+				}
+			} catch {
+				/* storage unavailable */
+			}
+			return { games: out.sort((a, b) => b.createdAt - a.createdAt), guest: false };
+		},
+		async startClaim() {},
+		async finishClaim() {
+			return null;
+		},
 		async finish(gameId) {
 			await mutate(gameId, (s) => {
 				s.game.status = 'ended';
@@ -289,7 +310,7 @@ export function createMockBackend(): Backend {
 				d.photos.push(photo);
 			});
 			if (s.game.judging !== 'votes' && photo.placeCheck !== 'out') {
-				void judgeAndStore(gameId, id, prompt.text, input.judgeImage, s.game.rating);
+				void judgeAndStore(gameId, id, prompt.text, input.judgeImage, s.game.rating, !!input.blurTest);
 			}
 			return after.photos.find((p) => p.id === id)!;
 		},

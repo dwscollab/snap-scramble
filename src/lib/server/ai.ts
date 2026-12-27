@@ -43,7 +43,7 @@ const judgeSchema = {
 	additionalProperties: false
 } as const;
 
-export async function judgePhoto(promptText: string, imageBase64: string): Promise<{ verdict: Verdict; reason: string; sensitive?: boolean }> {
+export async function judgePhoto(promptText: string, imageBase64: string): Promise<{ verdict: Verdict; reason: string; sensitive?: boolean; sensitiveBy?: 'nudity' | 'declined' }> {
 	const fallback = { verdict: 'unsure' as Verdict, reason: 'The judge couldn\'t check this one, so it goes to a vote.' };
 	const forHost = { verdict: 'unsure' as Verdict, reason: 'This one is for the host to judge.', sensitive: true };
 	if (!enabled.claude || !imageBase64) return fallback;
@@ -64,10 +64,10 @@ export async function judgePhoto(promptText: string, imageBase64: string): Promi
 			]
 		});
 		// The judge declining to look is treated like nudity: the host decides, the photo stays, blurred.
-		if (res.stop_reason === 'refusal') return forHost;
+		if (res.stop_reason === 'refusal') return { ...forHost, sensitiveBy: 'declined' };
 		if (res.stop_reason !== 'end_turn' || !res.parsed_output) return fallback;
 		const { verdict, reason, sensitive } = res.parsed_output;
-		if (sensitive) return forHost;
+		if (sensitive) return { ...forHost, sensitiveBy: 'nudity' };
 		return { verdict, reason: reason.slice(0, 160) };
 	} catch {
 		return fallback;

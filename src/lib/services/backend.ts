@@ -11,6 +11,20 @@ export interface SubmitPhotoInput {
 	judgeImage: string;
 	preset: PresetId;
 	location: PhotoLocation | null;
+	/** The player typed the #blurtest caption: blur it as if the AI flagged it. */
+	blurTest?: boolean;
+}
+
+/** A game this account hosted or played in, for Your games. */
+export interface MyGame {
+	id: string;
+	title: string;
+	occasion: string;
+	rating: string;
+	status: string;
+	createdAt: number;
+	endedAt: number | null;
+	role: 'host' | 'player';
 }
 
 export interface GameSummary {
@@ -30,6 +44,12 @@ export interface Backend {
 	signInWithEmail(email: string, returnTo?: string): Promise<void>;
 	verifyEmailCode(email: string, code: string): Promise<void>;
 	signOut(): Promise<void>;
+	/** Every game this account hosted or played in; `guest` when it's a guest account. */
+	myGames(): Promise<{ games: MyGame[]; guest: boolean }>;
+	/** Guest: remember which guest account this is, before signing in with email. */
+	startClaim(): Promise<void>;
+	/** After signing in: move the guest's games from the last 30 days here. Returns how many moved, or null if nothing to do. */
+	finishClaim(): Promise<number | null>;
 	createGame(settings: GameSettings, prompts: GamePrompt[], host: { nickname: string; preset: PresetId }): Promise<{ gameId: string; code: string; playerId: string }>;
 	findByCode(code: string): Promise<GameSummary | null>;
 	joinGame(gameId: string, input: { nickname: string; preset: PresetId; consent: boolean }): Promise<{ playerId: string }>;

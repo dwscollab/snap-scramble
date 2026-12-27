@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PlaceMap from './PlaceMap.svelte';
+	import { isBlurTest } from '$lib/game/rules';
 	import PoseFigure from './PoseFigure.svelte';
 	import { isMystery, placeLabel } from '$lib/game/mystery';
 	import { nearLabel } from '$lib/game/route';
@@ -213,7 +214,7 @@
 	$effect(() => {
 		if ((stage !== 'edit' && stage !== 'posting') || !img || !preview) return;
 		const e = { ...edits };
-		const c = renderSquare(img, e, previewSize);
+		const c = renderSquare(img, isBlurTest(e.caption) ? { ...e, caption: '' } : e, previewSize);
 		preview.width = c.width;
 		preview.height = c.height;
 		preview.getContext('2d')!.drawImage(c, 0, 0);
@@ -225,7 +226,7 @@
 		error = null;
 		try {
 			const [processed, location] = await Promise.all([
-				processPhoto(img, edits),
+				processPhoto(img, blurTest ? { ...edits, caption: '' } : edits),
 				pickLocation({
 					file,
 					fix,
@@ -240,6 +241,7 @@
 				original: processed.original,
 				judgeImage: processed.judge,
 				preset: edits.preset as PresetId,
+				blurTest: blurTest,
 				location
 			};
 			const be = await session.api();
@@ -259,6 +261,8 @@
 	}
 
 	// prompts that ask for words have players type them here, printed on the photo
+	// typing #blurtest as the caption blurs the photo as if the AI flagged it (for testing); it doesn't print
+	const blurTest = $derived(isBlurTest(edits.caption));
 	const captionAsked = $derived(/\bcaption\b/i.test(prompt.text));
 	const placeNote = $derived(prompt.place ? `Photos count within about ${nearLabel(prompt.place.radiusKm || tuning.destinationRadiusKm)} of it.` : null);
 </script>
@@ -303,6 +307,7 @@
 			<span class="sr-only">{captionAsked ? 'Your caption, which the prompt asks for' : 'Caption, optional'}</span>
 			<input type="text" maxlength="90" enterkeyhint="done" autocomplete="off" placeholder={captionAsked ? 'Type the caption the prompt asks for' : 'Add a caption (optional)'} bind:value={edits.caption} />
 		</label>
+		{#if blurTest}<p class="hint" role="status">Blur test: this photo will be blurred as if the AI flagged it, and the caption won't print.</p>{/if}
 
 		{#if hasText}
 			<div class="seg move" role="radiogroup" aria-label="Drag and pinch move">

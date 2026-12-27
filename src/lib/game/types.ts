@@ -238,7 +238,15 @@ export interface Photo {
 	/** 'in' / 'out' for place prompts, null for anywhere prompts or no location. */
 	placeCheck: 'in' | 'out' | 'unknown' | null;
 	/** The AI judge's call. `sensitive`: it saw nudity (or declined to look), so the host judges it and it's blurred or hidden. */
-	judge: { verdict: Verdict; reason: string; sensitive?: boolean } | null;
+	judge: {
+		verdict: Verdict;
+		reason: string;
+		sensitive?: boolean;
+		/** Why it's blurred: the AI saw nudity, the AI declined to look, or the #blurtest caption. */
+		sensitiveBy?: 'nudity' | 'declined' | 'test';
+		/** With the test caption: what the AI judge itself said about nudity. */
+		aiSensitive?: boolean;
+	} | null;
 	challenged: boolean;
 	hostRuling: 'pass' | 'fail' | null;
 	status: PhotoStatus;

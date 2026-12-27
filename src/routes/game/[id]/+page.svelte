@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { isMystery, placeLabel } from '$lib/game/mystery';
+	import { blurReason } from '$lib/game/rules';
 	import { trackGame } from '$lib/analytics';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -357,7 +358,8 @@
 					<h2>Your call, host</h2>
 					<InstantPrint src={session.url(h)} caption={session.promptText(h.promptId)} by={session.nickname(h.playerId)} width={220} sensitive={!!h.judge?.sensitive} />
 					{#if h.judge?.sensitive}
-						<p class="muted small">Flagged for nudity, so it's your call. It stays blurred{game.rating === 'family' || game.rating === 'teen' ? ' and hidden from players until you decide' : ''}.</p>
+						<p class="muted small">{blurReason(h)}</p>
+						<p class="muted small">It's your call. It stays blurred{game.rating === 'family' || game.rating === 'teen' ? ' and hidden from players until you decide' : ''}.</p>
 					{/if}
 					{#if h.playerId === meId}<p class="muted small">This is your photo, so let the group decide.</p>{/if}
 					<div class="row">
@@ -427,6 +429,7 @@
 						<div class="feeditem">
 							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} sensitive={viewOf(p) === 'blur'} shareable={p.status === 'pass'} />
 							{#if p.placeCheck === 'out'}<p class="reason small">Too far from the place.</p>{/if}
+							{#if session.isHost && blurReason(p)}<p class="reason small">{blurReason(p)}</p>{/if}
 							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.judging !== 'votes'}
 								<button class="btn small quiet" onclick={() => act((b) => b.challenge(game.id, p.id, meId!))}>Challenge</button>
 							{/if}

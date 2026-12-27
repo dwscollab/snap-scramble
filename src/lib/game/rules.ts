@@ -201,3 +201,21 @@ export function timeLeftMs(game: Game, now = Date.now()): number | null {
 	if (!game.endsAt) return null;
 	return Math.max(0, game.endsAt - now);
 }
+
+// --- Blur test: type this as a photo's caption to blur it as if the AI flagged it ---
+export const BLUR_TEST = '#blurtest';
+export const isBlurTest = (caption?: string | null) => (caption ?? '').trim().toLowerCase() === BLUR_TEST;
+
+/** Apply the test caption to the judge's answer: blurred for the host to judge, keeping the AI's own call. */
+export function withBlurTest(judge: NonNullable<Photo['judge']>): NonNullable<Photo['judge']> {
+	return { verdict: 'unsure', reason: 'Blur test: this one is for the host to judge.', sensitive: true, sensitiveBy: 'test', aiSensitive: !!judge.sensitive };
+}
+
+/** For the host: why a photo is blurred. */
+export function blurReason(photo: Photo): string | null {
+	const j = photo.judge;
+	if (!j?.sensitive) return null;
+	if (j.sensitiveBy === 'test') return `Blurred by the ${BLUR_TEST} caption. The AI judge's own call: ${j.aiSensitive ? 'it saw nudity' : 'no nudity'}.`;
+	if (j.sensitiveBy === 'declined') return 'Blurred because the AI judge declined to look at it.';
+	return 'Blurred because the AI judge saw nudity.';
+}

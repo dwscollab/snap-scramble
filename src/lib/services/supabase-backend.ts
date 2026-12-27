@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GameSnapshot, Photo } from '$lib/game/types';
 import { decryptBlob, encryptBlob, sniffType } from '$lib/photo/crypto';
 import { makeId } from '$lib/game/rules';
-import type { Backend, GameSummary } from './backend';
+import type { Backend, GameSummary, MyGame } from './backend';
 import { publicEnv } from './env';
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -79,6 +79,36 @@ export function createSupabaseBackend(): Backend {
 		async signOut() {
 			await sb.auth.signOut();
 		},
+		async myGames() {
+			const { data } = await sb.auth.getUser();
+			if (!data.user) return { games: [], guest: true };
+			return api<{ games: MyGame[]; guest: boolean }>('/api/games/mine');
+		},
+		async startClaim() {
+			const { token } = await api<{ token: string }>('/api/games/claim');
+			try {
+				localStorage.setItem('snap:claim', token);
+			} catch {
+				/* without storage the games stay with the guest account */
+			}
+		},
+		async finishClaim() {
+			let token: string | null = null;
+			try {
+				token = localStorage.getItem('snap:claim');
+			} catch {
+				return null;
+			}
+			if (!token) return null;
+			const { data } = await sb.auth.getUser();
+			if (!data.user || data.user.is_anonymous) return null;
+			try {
+				const { moved } = await api<{ moved: number }>('/api/games/claim', { method: 'POST', body: JSON.stringify({ token }) });
+				return moved;
+			} finally {
+				localStorage.removeItem('snap:claim');
+			}
+		},
 		async createGame(settings, prompts, host) {
 			return api('/api/games', { method: 'POST', body: JSON.stringify({ settings, prompts, host }) });
 		},
@@ -145,7 +175,7 @@ export function createSupabaseBackend(): Backend {
 			await Promise.all([send(put[0], img), send(put[1], orig)]);
 			const { photo } = await api<{ photo: Photo }>(`/api/games/${gameId}/photos`, {
 				method: 'POST',
-				body: JSON.stringify({ promptId: input.promptId, key, originalKey, preset: input.preset, location: input.location, judgeImage: input.judgeImage })
+				body: JSON.stringify({ promptId: input.promptId, key, originalKey, preset: input.preset, location: input.location, judgeImage: input.judgeImage, blurTest: !!input.blurTest })
 			});
 			return photo;
 		},

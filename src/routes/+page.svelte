@@ -4,29 +4,57 @@
 	import { onMount } from 'svelte';
 	import { ui } from '$lib/ui/theme.svelte';
 	import AppMark from '$lib/components/AppMark.svelte';
-	import { isMock } from '$lib/services/env';
-	import type { GameSnapshot } from '$lib/game/types';
+	import { backend, type MyGame } from '$lib/services/backend';
 
 	let code = $state('');
-	let recent = $state<{ id: string; title: string; status: string }[]>([]);
+	// Your games: every game this account hosted or played in
+	let games = $state<MyGame[]>([]);
+	let guest = $state(false);
+	let claimNote = $state<string | null>(null);
+	let email = $state('');
+	let sending = $state(false);
+	let sent = $state(false);
+	let showAll = $state(false);
+	const recentGuestGames = $derived(games.filter((g) => g.role === 'player' && Date.now() - g.createdAt < 30 * 24 * 3600_000));
+	const listed = $derived(showAll ? games : games.slice(0, 5));
+	const occasionLabel: Record<string, string> = { road_trip: 'Road trip', party: 'Party', night_out: 'Night out', weekend: 'Weekend apart', solo: 'Solo explorer' };
+	const when = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 	onMount(() => {
 		ui.setOccasion(null);
-		// Mock mode: games this phone has played (real accounts get a history page later).
-		if (!isMock) return;
-		try {
-			const out: { id: string; title: string; status: string; at: number }[] = [];
-			for (let i = 0; i < localStorage.length; i++) {
-				const k = localStorage.key(i)!;
-				if (!k.startsWith('snap:game:')) continue;
-				const s = JSON.parse(localStorage.getItem(k)!) as GameSnapshot;
-				out.push({ id: s.game.id, title: s.game.title, status: s.game.status, at: s.game.createdAt });
+		void (async () => {
+			const be = await backend();
+			try {
+				// back from the sign-in email: move the guest's games to this account
+				const moved = await be.finishClaim();
+				if (moved !== null) claimNote = moved ? `Saved ${moved} ${moved === 1 ? 'game' : 'games'} to your account.` : 'Signed in. There were no new games to move.';
+			} catch (err) {
+				claimNote = err instanceof Error ? err.message : "Those games couldn't be moved. Try again.";
 			}
-			recent = out.sort((a, b) => b.at - a.at).slice(0, 5);
-		} catch {
-			/* storage unavailable */
-		}
+			try {
+				const r = await be.myGames();
+				games = r.games;
+				guest = r.guest;
+			} catch {
+				/* the list just stays empty */
+			}
+		})();
 	});
+
+	async function keepGames(e: SubmitEvent) {
+		e.preventDefault();
+		if (!email.trim()) return;
+		sending = true;
+		try {
+			const be = await backend();
+			await be.startClaim();
+			await be.signInWithEmail(email.trim(), '/');
+			sent = true;
+		} catch (err) {
+			claimNote = err instanceof Error ? err.message : "The email couldn't be sent. Try again.";
+		}
+		sending = false;
+	}
 
 	function join(e: SubmitEvent) {
 		e.preventDefault();
@@ -61,15 +89,33 @@
 		</form>
 	</div>
 
-	{#if recent.length}
-		<section class="recent stack tight">
-			<h3>On this phone</h3>
-			{#each recent as g (g.id)}
+	{#if claimNote}<p class="notice" role="status">{claimNote}</p>{/if}
+
+	{#if games.length}
+		<section class="recent stack tight" aria-labelledby="your-games">
+			<h2 id="your-games">Your games</h2>
+			{#each listed as g (g.id)}
 				<a class="panel spread game" href={g.status === 'ended' ? resolve('/game/[id]/recap', { id: g.id }) : resolve('/game/[id]', { id: g.id })}>
-					<span>{g.title}</span>
+					<span class="gname"><span>{g.title}</span><span class="small muted">{occasionLabel[g.occasion] ?? g.occasion} · {when(g.createdAt)}{g.role === 'host' ? ' · hosted' : ''}</span></span>
 					<span class="badge">{g.status === 'ended' ? 'Recap' : g.status === 'lobby' ? 'Lobby' : 'Playing'}</span>
 				</a>
 			{/each}
+			{#if games.length > 5}<button class="linkbtn small" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : `Show all ${games.length}`}</button>{/if}
+
+			{#if guest && recentGuestGames.length}
+				<div class="panel keep stack tight">
+					{#if sent}
+						<p role="status">Check your email for a sign-in link. Opening it saves these games to your account.</p>
+					{:else}
+						<p><strong>Keep your games.</strong> You're playing as a guest, so these games live on this phone only. Sign in with email within 30 days of a game to keep it on any phone.</p>
+						<form class="row nowrap" onsubmit={keepGames}>
+							<label class="sr-only" for="keep-email">Email</label>
+							<input id="keep-email" type="email" autocomplete="email" placeholder="you@example.com" bind:value={email} required />
+							<button class="btn" type="submit" disabled={sending}>{sending ? 'Sending…' : 'Keep them'}</button>
+						</form>
+					{/if}
+				</div>
+			{/if}
 		</section>
 	{/if}
 
@@ -142,7 +188,7 @@
 		text-decoration: none;
 		padding: 16px 20px;
 	}
-	.recent h3 {
+	.recent h2 {
 		font-size: 0.9375rem;
 		margin: 0;
 	}
@@ -159,5 +205,13 @@
 		text-decoration: underline;
 		text-underline-offset: 3px;
 		cursor: pointer;
+	}
+	.gname {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.keep p {
+		margin: 0;
 	}
 </style>

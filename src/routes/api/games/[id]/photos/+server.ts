@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { isLocked } from '$lib/game/route';
-import { placeCheck } from '$lib/game/rules';
+import { placeCheck, withBlurTest } from '$lib/game/rules';
 import type { PhotoLocation, PresetId } from '$lib/game/types';
 import { judgePhoto } from '$lib/server/ai';
 import { getSnapshot, requireMember, settle } from '$lib/server/games';
@@ -21,6 +21,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		preset: PresetId;
 		location: PhotoLocation | null;
 		judgeImage: string;
+		blurTest?: boolean;
 	};
 	const prompt = s.game.prompts.find((p) => p.id === body.promptId);
 	if (!prompt) error(400, 'Unknown prompt');
@@ -52,7 +53,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	// even when the group votes on every photo, so sensitive photos reach the host.
 	if (check !== 'out') {
 		const before = (await getSnapshot(s.game.id))!;
-		const result = await judgePhoto(prompt.text, (body.judgeImage ?? '').slice(0, 400_000));
+		const judged = await judgePhoto(prompt.text, (body.judgeImage ?? '').slice(0, 400_000));
+		const result = body.blurTest === true ? withBlurTest(judged) : judged;
 		await db.from('photos').update({ judge: result }).eq('id', row.id);
 		await settle(before);
 	}
