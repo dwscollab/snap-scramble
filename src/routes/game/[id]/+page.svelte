@@ -13,7 +13,7 @@
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import { getCharacter } from '$lib/content/characters';
 	import { occasions, tuning } from '$lib/game/config';
-	import { canFavorite, photoFor, photoView, timeLeftMs } from '$lib/game/rules';
+	import { canFavorite, photoFor, photoView, timeLeftMs, veilFor } from '$lib/game/rules';
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { GamePrompt, Photo, PresetId } from '$lib/game/types';
 	import { flush, onQueueChange } from '$lib/photo/queue';
@@ -328,7 +328,7 @@
 					{#each s.photos.filter((p) => p.status === 'pass') as p (p.id)}
 						{const picked = $derived(myFavs.includes(p.id))}
 						<div class={['fav', { picked }]}>
-							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} pressed={p.playerId === meId ? undefined : picked} onclick={meId && canFavorite(s, meId, p.id) ? () => act((b) => b.toggleFavorite(game.id, meId!, p.id)) : undefined}  sensitive={viewOf(p) === 'blur'} />
+							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} pressed={p.playerId === meId ? undefined : picked} onclick={meId && canFavorite(s, meId, p.id) ? () => act((b) => b.toggleFavorite(game.id, meId!, p.id)) : undefined}  {...veilFor(viewOf(p))} />
 							{#if picked}<span class="star" aria-hidden="true">Favorite</span>{/if}
 						</div>
 					{/each}
@@ -345,7 +345,7 @@
 				{const v = $derived(session.myVotes[0])}
 				<section class="panel stack vote">
 					<h2>Does this count?</h2>
-					<InstantPrint src={session.url(v)} caption={session.promptText(v.promptId)} by={session.nickname(v.playerId)} width={220} sensitive={viewOf(v) === 'blur'} />
+					<InstantPrint src={session.url(v)} caption={session.promptText(v.promptId)} by={session.nickname(v.playerId)} width={220} {...veilFor(viewOf(v))} />
 					<div class="row">
 						<button class="btn" onclick={() => act((b) => b.vote(game.id, v.id, meId!, true))}>It counts</button>
 						<button class="btn quiet" onclick={() => act((b) => b.vote(game.id, v.id, meId!, false))}>Not quite</button>
@@ -427,7 +427,7 @@
 				<div class="grid">
 					{#each feed as p (p.id)}
 						<div class="feeditem">
-							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} sensitive={viewOf(p) === 'blur'} shareable={p.status === 'pass'} />
+							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} {...veilFor(viewOf(p))} shareable={p.status === 'pass'} />
 							{#if p.placeCheck === 'out'}<p class="reason small">Too far from the place.</p>{/if}
 							{#if session.isHost && blurReason(p)}<p class="reason small">{blurReason(p)}</p>{/if}
 							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.judging !== 'votes'}
@@ -437,7 +437,7 @@
 					{/each}
 				</div>
 			{:else if tab === 'map'}
-				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) === 'blur'} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: placeLabel(p, statusOf(p) === 'pass'), lat: p.place!.lat, lng: p.place!.lng, found: statusOf(p) === 'pass' })) : []} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
+				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) !== 'show'} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: placeLabel(p, statusOf(p) === 'pass'), lat: p.place!.lat, lng: p.place!.lng, found: statusOf(p) === 'pass' })) : []} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
 				<table class="scores on-card">
 					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>

@@ -58,10 +58,21 @@ describe('photos the judge flags for nudity', () => {
 	});
 	it('are blurred in adult games, hidden in family games until the host keeps them', () => {
 		expect(photoView(photo, g, 'b', false)).toBe('blur');
-		expect(photoView(photo, g, 'a', false)).toBe('show');
+		expect(photoView(photo, g, 'a', false)).toBe('blur');
 		const fam = { rating: 'family' } as Game;
 		expect(photoView(photo, fam, 'b', false)).toBe('hidden');
 		expect(photoView(photo, fam, 'h', true)).toBe('blur');
 		expect(photoView({ ...photo, hostRuling: 'pass' }, fam, 'b', false)).toBe('blur');
+	});
+	it('stay covered until the judge answers, so nothing flashes', () => {
+		const waiting = { ...photo, judge: null, createdAt: 1000 } as unknown as Photo;
+		expect(photoView(waiting, g, 'b', false, 2000)).toBe('checking');
+		expect(photoView(waiting, g, 'a', false, 2000)).toBe('checking');
+		const fam = { rating: 'family' } as Game;
+		expect(photoView(waiting, fam, 'b', false, 2000)).toBe('hidden');
+		expect(photoView(waiting, fam, 'a', false, 2000)).toBe('checking');
+		expect(photoView({ ...waiting, placeCheck: 'out' } as Photo, fam, 'b', false, 2000)).toBe('show');
+		expect(photoView(waiting, g, 'b', false, 1000 + 4 * 60_000)).toBe('blur');
+		expect(photoView({ ...photo, judge: { verdict: 'pass', reason: '' } } as Photo, fam, 'b', false)).toBe('show');
 	});
 });

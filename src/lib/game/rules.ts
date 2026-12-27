@@ -98,20 +98,34 @@ export function voteQueue(s: GameSnapshot, playerId: string): Photo[] {
 }
 
 /** Photos waiting for the host's ruling. */
-export type PhotoView = 'show' | 'blur' | 'hidden';
+export type PhotoView = 'show' | 'blur' | 'checking' | 'hidden';
 const adultGame = (g: Pick<Game, 'rating'>) => g.rating === '21plus' || g.rating === '18plus';
+/** How long a photo can wait for the judge before it's treated as possibly sensitive. */
+export const JUDGE_WAIT_MS = 3 * 60_000;
 
 /**
- * How a photo shows to a viewer. Sensitive photos are blurred behind tap-to-reveal
- * in adult games. In family and teen games they're hidden from other players until
- * the host keeps them (then blurred), or removes them. Owners see their own.
+ * How a photo shows to a viewer.
+ * - Not judged yet: covered ("checking") so a sensitive photo never flashes before the
+ *   judge answers. In family and teen games other players don't see it until it's judged.
+ *   If the judge never answers, it's blurred behind tap-to-show.
+ * - Sensitive: blurred behind tap-to-show for everyone who can see it, the owner included.
+ *   In family and teen games it's hidden from other players until the host keeps it.
  */
-export function photoView(photo: Photo, game: Pick<Game, 'rating'>, viewerId: string | null, viewerIsHost: boolean): PhotoView {
-	if (!photo.judge?.sensitive) return 'show';
-	if (viewerId && photo.playerId === viewerId) return 'show';
-	if (adultGame(game) || viewerIsHost || photo.hostRuling) return 'blur';
+export function photoView(photo: Photo, game: Pick<Game, 'rating'>, viewerId: string | null, viewerIsHost: boolean, now = Date.now()): PhotoView {
+	const own = !!viewerId && photo.playerId === viewerId;
+	const canSee = own || viewerIsHost || adultGame(game);
+	if (!photo.judge) {
+		if (photo.placeCheck === 'out') return 'show'; // photos too far from the place aren't judged
+		if (now - photo.createdAt > JUDGE_WAIT_MS) return canSee || photo.hostRuling ? 'blur' : 'hidden';
+		return canSee ? 'checking' : 'hidden';
+	}
+	if (!photo.judge.sensitive) return 'show';
+	if (canSee || photo.hostRuling) return 'blur';
 	return 'hidden';
 }
+
+/** Props for a print: covered while judging or when sensitive. */
+export const veilFor = (v: PhotoView) => ({ sensitive: v === 'blur' || v === 'checking', checking: v === 'checking' });
 
 /** Never send a sensitive photo to another AI step (remix, gallery effects) or a shareable export. */
 export const aiShareable = (photo: Photo) => !photo.judge?.sensitive;

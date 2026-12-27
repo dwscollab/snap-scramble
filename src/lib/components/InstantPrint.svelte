@@ -16,6 +16,7 @@
 		pressed,
 		art,
 		sensitive = false,
+		checking = false,
 		onclick,
 		shareable = false
 	}: {
@@ -34,6 +35,8 @@
 		art?: Snippet;
 		/** Blurred until tapped (a photo the AI flagged for nudity). */
 		sensitive?: boolean;
+		/** Still waiting for the judge: covered with no tap to show yet. */
+		checking?: boolean;
 		onclick?: () => void;
 		/** Show a Share button (phone share sheet). Hidden while the photo is blurred. */
 		shareable?: boolean;
@@ -47,8 +50,9 @@
 		sharing = false;
 		shareNote = out === 'downloaded' ? 'Saved to your downloads.' : out === 'failed' ? "This photo couldn't be shared. Try again." : '';
 	}
-	let revealed = $state(false);
-	const veiled = $derived(sensitive && !revealed);
+	// remembers which photo was shown, so a reused print covers the next photo again
+	let revealedSrc = $state<string | null>(null);
+	const veiled = $derived(sensitive && (checking || revealedSrc !== src));
 
 	const labels: Record<string, string> = { voting: 'Vote', judging: 'Judging', host: 'Host call', fail: 'Didn\'t count' };
 	const w = $derived(typeof width === 'number' ? `${width}px` : width);
@@ -70,10 +74,14 @@
 		{:else if src}
 			<img {src} alt={veiled ? '' : onclick ? '' : alt} loading="lazy" class={{ veiled }} />
 			{#if onclick}<span class="sr-only">Photo:</span>{/if}
-			{#if veiled && !onclick}
-				<button type="button" class="reveal" onclick={() => (revealed = true)}>Sensitive photo. Tap to show</button>
+			{#if veiled && checking}
+				<span class="reveal" role={onclick ? undefined : 'status'}>Checking photo…</span>
+			{:else if veiled && !onclick}
+				<button type="button" class="reveal" onclick={() => (revealedSrc = src ?? null)}>Sensitive photo. Tap to show</button>
 			{:else if veiled}
 				<span class="reveal" aria-hidden="true">Sensitive photo</span>
+			{:else if sensitive && !onclick}
+				<button type="button" class="cover" onclick={() => (revealedSrc = null)}>Cover</button>
 			{/if}
 		{:else}
 			<div class="developing" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : 'Photo developing'}><span>Developing…</span></div>
@@ -108,6 +116,19 @@
 	img.veiled {
 		filter: blur(28px) saturate(0.6);
 		transform: scale(1.15);
+	}
+	.cover {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		padding: 6px 12px;
+		min-height: 32px;
+		border: 0;
+		border-radius: 999px;
+		font: 700 0.8125rem var(--body-font);
+		color: #fff;
+		background: rgba(0, 0, 0, 0.6);
+		cursor: pointer;
 	}
 	.reveal {
 		position: absolute;

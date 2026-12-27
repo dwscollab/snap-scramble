@@ -6,7 +6,7 @@
 	import InstantPrint from '$lib/components/InstantPrint.svelte';
 	import MapView from '$lib/components/MapView.svelte';
 	import { getCharacter } from '$lib/content/characters';
-	import { photoView } from '$lib/game/rules';
+	import { photoView, veilFor } from '$lib/game/rules';
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { Photo } from '$lib/game/types';
 	import { ui } from '$lib/ui/theme.svelte';
@@ -32,7 +32,8 @@
 
 	// Sensitive photos stay in the wrap-up, blurred until tapped (hidden in family games unless the host kept them).
 	const passed = $derived(s && game ? s.photos.filter((p) => p.status === 'pass' && photoView(p, game, session.playerId, session.isHost) !== 'hidden').sort((a, b) => a.createdAt - b.createdAt) : []);
-	const blurFor = (p: Photo) => !!game && photoView(p, game, session.playerId, session.isHost) === 'blur';
+	const blurFor = (p: Photo) => !!game && photoView(p, game, session.playerId, session.isHost) !== 'show';
+	const veil = (p: Photo) => (game ? veilFor(photoView(p, game, session.playerId, session.isHost)) : { sensitive: false, checking: false });
 	const favCount = (id: string) => s?.favorites.filter((f) => f.photoId === id).length ?? 0;
 	const topPhoto = $derived(passed.length ? [...passed].sort((a, b) => favCount(b.id) - favCount(a.id))[0] : null);
 	// share the best few through the phone's share sheet; blurred ones go along only after a tap to show them
@@ -112,7 +113,7 @@
 		{#if topPhoto}
 			<section class="stack center">
 				<h2>Crowd favorite</h2>
-				<InstantPrint src={session.url(topPhoto, showOriginal)} caption={session.promptText(topPhoto.promptId)} by={session.nickname(topPhoto.playerId)} stamp={topPhoto.placeName ?? ''} width={280} tilt={-2} sensitive={blurFor(topPhoto)} shareable />
+				<InstantPrint src={session.url(topPhoto, showOriginal)} caption={session.promptText(topPhoto.promptId)} by={session.nickname(topPhoto.playerId)} stamp={topPhoto.placeName ?? ''} width={280} tilt={-2} {...veil(topPhoto)} shareable />
 			</section>
 		{/if}
 
@@ -138,7 +139,7 @@
 			{/if}
 			<div class="table">
 				{#each passed as p (p.id)}
-					<InstantPrint src={session.url(p, showOriginal)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} onclick={() => (open = p)} sensitive={photoView(p, game, session.playerId, session.isHost) === 'blur'} />
+					<InstantPrint src={session.url(p, showOriginal)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} width="100%" tilt={tilt(p.id)} onclick={() => (open = p)} {...veil(p)} />
 				{/each}
 			</div>
 		</section>
@@ -153,7 +154,7 @@
 
 	{#if open}
 		<div class="viewer" role="dialog" aria-modal="true" aria-label="Photo">
-			<InstantPrint src={session.url(open, showOriginal)} caption={session.promptText(open.promptId)} by={session.nickname(open.playerId)} stamp={open.placeName ?? ''} width="min(86vw, 420px)" sensitive={photoView(open, game, session.playerId, session.isHost) === 'blur'} shareable />
+			<InstantPrint src={session.url(open, showOriginal)} caption={session.promptText(open.promptId)} by={session.nickname(open.playerId)} stamp={open.placeName ?? ''} width="min(86vw, 420px)" {...veil(open)} shareable />
 			<p class="small">Press and hold to save.</p>
 			<button class="btn" onclick={() => (open = null)} {@attach (el) => el.focus()}>Close</button>
 		</div>
