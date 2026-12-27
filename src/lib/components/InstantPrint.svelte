@@ -16,7 +16,8 @@
 		pressed,
 		art,
 		sensitive = false,
-		onclick
+		onclick,
+		shareable = false
 	}: {
 		src?: string;
 		caption?: string;
@@ -34,7 +35,18 @@
 		/** Blurred until tapped (a photo the AI flagged for nudity). */
 		sensitive?: boolean;
 		onclick?: () => void;
+		/** Show a Share button (phone share sheet). Hidden while the photo is blurred. */
+		shareable?: boolean;
 	} = $props();
+	let shareNote = $state('');
+	let sharing = $state(false);
+	async function share() {
+		sharing = true;
+		const { sharePhotos } = await import('$lib/photo/share');
+		const out = await sharePhotos([{ url: src, caption }]);
+		sharing = false;
+		shareNote = out === 'downloaded' ? 'Saved to your downloads.' : out === 'failed' ? "This photo couldn't be shared. Try again." : '';
+	}
 	let revealed = $state(false);
 	const veiled = $derived(sensitive && !revealed);
 
@@ -80,6 +92,15 @@
 				</span>
 			{/if}
 		</figcaption>
+	{/if}
+	{#if shareable && !onclick && src && !art && !veiled}
+		<div class="sharebar">
+			<button type="button" class="sharebtn" onclick={share} disabled={sharing} aria-label="Share this photo{caption ? `: ${caption}` : ''}">
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+				{sharing ? 'Getting it ready…' : 'Share'}
+			</button>
+			{#if shareNote}<span class="sharenote" role="status">{shareNote}</span>{/if}
+		</div>
 	{/if}
 </svelte:element>
 
@@ -220,5 +241,28 @@
 		.print {
 			transform: none;
 		}
+	}
+	.sharebar {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0 0 4%;
+		color: #2b2b2b;
+	}
+	.sharebtn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 44px;
+		padding: 0 14px;
+		border-radius: 999px;
+		border: 1px solid rgba(0, 0, 0, 0.25);
+		background: #fff;
+		color: #1a1a1a;
+		font: 600 0.9375rem var(--body-font);
+		cursor: pointer;
+	}
+	.sharenote {
+		font-size: 0.85rem;
 	}
 </style>
