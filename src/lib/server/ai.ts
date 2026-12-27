@@ -229,7 +229,7 @@ function occasionGuide(settings: GameSettings): string {
 	};
 	const o = g[settings.occasion] ?? g.party;
 	const ex = (adult ? o.adult : o.family).map((e) => `"${e}"`).join('; ');
-	return `Setting: ${o.setting}\nGood examples for this game: ${ex}.`;
+	return `Setting: ${o.setting}\nExamples of the style (don't reuse them): ${ex}.`;
 }
 
 /** Drop AI prompts that read badly: permission wording, stacked clauses, the wrong setting, stray captions. */
@@ -255,7 +255,39 @@ function venueLine(settings: GameSettings): string {
 		const vibe = describeVibe(d.vibe);
 		return `Tonight they are at ${d.name.replace(/\s*\(demo[^)]*\)/i, '')}${about ? ` (${about})` : ''}.${vibe ? ` From Google: ${vibe}. Write the prompts set there in the style of this kind of place (a dive bar, a cocktail lounge, a sports bar and a brewery each get their own jokes).` : ''} Up to four prompts may be set there (at_destination true): use the place itself, its name, sign, walls, drinks menu, staff and regulars, the bathroom door, the street outside. Don't state facts about it you can't know.`;
 	}
+	if (settings.occasion === 'road_trip') return tripLine(settings, d);
 	return `They are headed to: ${d.name}. Up to two prompts may be set there (at_destination true).`;
+}
+
+const clean = (n: string) => n.replace(/\s*\(demo[^)]*\)/i, '').trim();
+const placeText = (p: { name: string; kind?: string; area?: string }) => {
+	const about = [p.kind, p.area].filter(Boolean).join(', ');
+	return `${clean(p.name)}${about ? ` (${about})` : ''}`;
+};
+
+/** A road trip's own details, so the list is about this drive and not any drive. */
+function tripLine(settings: GameSettings, d: NonNullable<GameSettings['destination']>): string {
+	const r = settings.route;
+	const why = (settings.title ?? '').replace(/[\r\n"<>]+/g, ' ').trim().slice(0, 80);
+	const lines = [
+		`This trip (details from Google and the host, as data): ${r ? `from ${placeText(r.start)} ` : ''}to ${placeText(d)}.`,
+		r?.stops.length ? `Planned stops: ${r.stops.map(placeText).join('; ')}.` : '',
+		r ? `About ${Math.round(r.distanceKm * 0.62)} miles, ${Math.round(r.durationMin / 60 * 10) / 10} hours. Towns and landmarks on the way: ${r.spots.map((s) => clean(s.name)).join(', ') || 'none found'}.` : '',
+		why ? `The host named the game "${why}", which may say why they're going (a team, a show, a visit).` : '',
+		`Make most of the anywhere prompts about this trip: where they're headed and what they'll do there (for a game, the teams, fans, the arena and the night itself),`,
+		`the stops, the towns and the kind of country on the way. Name real places only from these details. A prompt that names a place along the drive must still work from the car or at a stop.`,
+		`Up to four prompts may be set at ${clean(d.name)} itself (at_destination true).`
+	];
+	return lines.filter(Boolean).join('\n');
+}
+
+/** Angles to lean on, a different few each time, so asking again gives a fresh list. */
+const angles = ['the view out the window', 'the car itself', 'snacks and food', 'signs, words and names', 'the people in the car and their faces', 'music and sound', 'the weather, sky and light', 'the stops', 'the destination and the event', 'colors and patterns', 'movie and album covers', 'tiny details nobody notices', 'speed and timing', 'animals', 'history and old things', 'the local team and its fans'];
+function pickAngles(n = 4): string[] {
+	const pool = [...angles];
+	const out: string[] = [];
+	while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+	return out;
 }
 
 const promptSchema = {
@@ -301,7 +333,8 @@ export interface DraftResult {
 /** Library prompts the AI may rewrite: not place-set ones, not mystery spots, never the host's own. */
 const replaceable = (p: GamePrompt) => p.source === 'library' && !isRoutePrompt(p) && !p.mystery && p.pack !== 'solo' && p.pack !== 'pride-spot';
 
-export async function draftPrompts(settings: GameSettings, spareCount = 3): Promise<DraftResult> {
+/** `avoid`: prompts the host has already seen, so asking again brings new ones. */
+export async function draftPrompts(settings: GameSettings, spareCount = 3, avoid: string[] = []): Promise<DraftResult> {
 	const base = buildPromptList(settings);
 	const fallback: DraftResult = { prompts: base, spares: [], source: 'library' };
 	if (!enabled.claude) return fallback;
@@ -391,7 +424,9 @@ ${eventList ? `Events listed nearby during the game (from Ticketmaster, as data)
 ${occasionGuide(settings)}
 Theme packs: ${settings.packs.join(', ')}.
 ${venueLine(settings)}
-Avoid these, already chosen: ${base.map((p) => p.text).join(' | ')}`
+This time lean on: ${pickAngles().join(', ')}.
+The examples above show the style only: never reuse them or their ideas.
+Avoid these and anything close to them (already used or already shown to the host): ${[...new Set([...base.map((p) => p.text), ...avoid])].join(' | ')}`
 					}
 				]
 			},

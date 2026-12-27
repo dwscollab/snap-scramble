@@ -11,7 +11,7 @@
 	import { adultPackFor, defaultPacks, library, packsFor } from '$lib/content/prompts';
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
 	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
-	import { makeId } from '$lib/game/rules';
+	import { distanceKm, makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
 	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
 	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Prompt, Rating, SoloPlace, TripRoute } from '$lib/game/types';
@@ -172,6 +172,7 @@
 	let startQuery = $state('');
 	let startResults = $state<Place[]>([]);
 	let stops = $state<Place[]>([]);
+	let stopNote = $state<string | null>(null);
 	let stopQuery = $state('');
 	let stopResults = $state<Place[]>([]);
 	let route = $state<TripRoute | null>(null);
@@ -255,19 +256,22 @@
 
 	async function searchDest(e: SubmitEvent) {
 		e.preventDefault();
-		destResults = await geo.search(destQuery);
+		destResults = await geo.search(destQuery, 'destination', start ? [start] : []);
 		if (destResults.length === 1 && services.geo === 'mock') destination = destResults[0];
 	}
 
 	async function searchPlace(e: SubmitEvent, role: 'start' | 'stop') {
 		e.preventDefault();
 		const q = role === 'start' ? startQuery : stopQuery;
-		const found = await geo.search(q, role);
+		// the drive so far, in order: start, stops, destination
+		const trip = [start, ...stops, destination].filter((x): x is Place => !!x);
+		const found = await geo.search(q, role, role === 'stop' ? trip : destination ? [destination] : []);
 		if (role === 'start') {
 			startResults = found;
 			if (found.length === 1 && services.geo === 'mock') start = found[0];
 		} else {
 			stopResults = found;
+			stopNote = q.trim() && !found.length ? `Nothing called "${q.trim()}" turned up along this drive. Try adding the town name.` : null;
 			if (found.length === 1 && services.geo === 'mock') addStop(found[0]);
 		}
 	}
@@ -285,6 +289,8 @@
 		planning = false;
 		route = planned;
 		if (!planned) routeNote = `The route couldn't be planned. ${geo.routeError ?? 'Try again in a minute.'} The hunt still works with car classics and prompts where you're headed.`;
+		else if (planned.distanceKm > 2 * distanceKm(start, destination) + 80)
+			routeNote = `This drive comes to about ${milesLabel(planned.distanceKm)}, far longer than going straight there. A stop may be in the wrong town: remove it and search again with the town name.`;
 		else if (!planned.spots.length) routeNote = 'No towns or landmarks turned up along this drive, so the prompts stay car classics and destination ones.';
 	}
 	function removeSpot(name: string) {
@@ -326,12 +332,15 @@
 	let draftWhy = $state<string | undefined>(undefined);
 	const whyText: Record<string, string> = { declined: 'it turned this list down', cut_off: 'its answer got cut off', error: 'the AI service returned an error', no_usable: 'none of its prompts passed the checks', slow: 'it took too long', signin: 'you need to sign in again', server: 'the server had a problem', network: 'the connection dropped', empty: 'it sent back nothing' };
 	let draftRun = 0;
+	// AI prompts already shown for the current settings; cleared when the settings change
+	let aiSeen: string[] = [];
 	$effect(() => {
 		void listKey;
 		untrack(() => {
 			prompts = buildPromptList($state.snapshot(settings) as GameSettings, Math.random, pool);
 			draftSource = 'library';
 			spares = [];
+			aiSeen = [];
 		});
 		// with AI on, rewrite the list once the host stops changing settings for a moment
 		if (services.ai !== 'server') return;
@@ -351,7 +360,9 @@
 		const run = ++draftRun;
 		drafting = true;
 		draftFailed = false;
-		const res = await ai.draftPrompts($state.snapshot(settings) as GameSettings);
+		// everything the host has seen for these settings, so Fresh ideas brings new ones
+		const seen = [...new Set([...aiSeen, ...prompts.map((p) => p.text), ...spares.map((p) => p.text)])].slice(-80);
+		const res = await ai.draftPrompts($state.snapshot(settings) as GameSettings, seen);
 		if (run !== draftRun) return; // settings changed while it was writing
 		drafting = false;
 		if (services.ai !== 'server') {
@@ -367,6 +378,7 @@
 		const mine = prompts.filter((p) => p.source === 'host' && !res.prompts.some((r) => r.id === p.id));
 		prompts = [...res.prompts, ...mine];
 		spares = res.spares;
+		aiSeen = [...aiSeen, ...res.prompts.map((p) => p.text), ...res.spares.map((p) => p.text)];
 		draftSource = 'ai';
 	}
 	function swap(id: string) {
@@ -465,7 +477,7 @@
 				{#if startResults.length > 1 || (services.geo !== 'mock' && startResults.length)}
 					<div class="chips">
 						{#each startResults as d (d.placeId ?? d.name)}
-							<button class="chip" aria-pressed={start?.name === d.name} onclick={() => (start = d)}>{d.name}</button>
+							<button class="chip" aria-pressed={start?.name === d.name} onclick={() => (start = d)}>{d.name}{d.area ? `, ${d.area}` : ''}</button>
 						{/each}
 					</div>
 				{/if}
@@ -480,7 +492,7 @@
 				{#if destResults.length > 1 || (services.geo !== 'mock' && destResults.length)}
 					<div class="chips">
 						{#each destResults as d (d.placeId ?? d.name)}
-							<button class="chip" aria-pressed={destination?.name === d.name} onclick={() => (destination = d)}>{d.name}</button>
+							<button class="chip" aria-pressed={destination?.name === d.name} onclick={() => (destination = d)}>{d.name}{d.area ? `, ${d.area}` : ''}</button>
 						{/each}
 					</div>
 				{/if}
@@ -494,17 +506,18 @@
 						<button class="btn small quiet" type="submit" disabled={!stopQuery.trim()}>Add stop</button>
 					</form>
 				{/if}
+				{#if stopNote}<p class="small" role="status">{stopNote}</p>{/if}
 				{#if stopResults.length > 1 || (services.geo !== 'mock' && stopResults.length)}
 					<div class="chips">
 						{#each stopResults as d (d.placeId ?? d.name)}
-							<button class="chip" onclick={() => addStop(d)}>Add {d.name}</button>
+							<button class="chip" onclick={() => addStop(d)}>Add {d.name}{d.area ? `, ${d.area}` : ''}</button>
 						{/each}
 					</div>
 				{/if}
 				{#if stops.length}
 					<ul class="plain small">
 						{#each stops as st (st.name)}
-							<li>Stop: <strong>{st.name}</strong> <button class="btn small quiet" onclick={() => (stops = stops.filter((x) => x.name !== st.name))} aria-label="Remove the stop {st.name}">Remove</button></li>
+							<li>Stop: <strong>{st.name}</strong>{st.area ? ` (${st.area})` : ''} <button class="btn small quiet" onclick={() => (stops = stops.filter((x) => x.name !== st.name))} aria-label="Remove the stop {st.name}">Remove</button></li>
 						{/each}
 					</ul>
 				{/if}

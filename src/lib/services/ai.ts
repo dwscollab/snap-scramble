@@ -89,11 +89,11 @@ export const ai = {
 	},
 
 	/** A full list written by AI, plus spare AI prompts for swaps. `source` says what really happened. */
-	async draftPrompts(settings: GameSettings): Promise<{ prompts: GamePrompt[]; spares: GamePrompt[]; source: 'library' | 'ai'; reason?: string }> {
+	async draftPrompts(settings: GameSettings, avoid: string[] = []): Promise<{ prompts: GamePrompt[]; spares: GamePrompt[]; source: 'library' | 'ai'; reason?: string }> {
 		const library = buildPromptList(settings);
 		if (services.ai === 'mock') return { prompts: library, spares: [], source: 'library' };
 		try {
-			const res = await post<{ prompts: GamePrompt[]; spares?: GamePrompt[]; source?: 'library' | 'ai'; reason?: string }>('/api/ai/prompts', { settings }, 59000);
+			const res = await post<{ prompts: GamePrompt[]; spares?: GamePrompt[]; source?: 'library' | 'ai'; reason?: string }>('/api/ai/prompts', { settings, avoid }, 59000);
 			if (Array.isArray(res.prompts) && res.prompts.length) return { prompts: res.prompts, spares: res.spares ?? [], source: res.source === 'ai' ? 'ai' : 'library', reason: res.reason };
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : '';

@@ -24,7 +24,8 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string |
 }
 
 /** Places API (New) Text Search, used to pick the trip's destination (the arena), or spots near a point. */
-export async function searchPlaces(query: string, near?: { lat: number; lng: number }): Promise<Place[]> {
+/** `bias`: a box around the trip so a chain name ("Starbucks Greenway Crossing") finds the one on your drive. */
+export async function searchPlaces(query: string, near?: { lat: number; lng: number }, bias?: { south: number; west: number; north: number; east: number }): Promise<Place[]> {
 	if (!enabled.google) return [];
 	const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
 		method: 'POST',
@@ -33,7 +34,15 @@ export async function searchPlaces(query: string, near?: { lat: number; lng: num
 			'X-Goog-Api-Key': serverEnv.googleServerKey,
 			'X-Goog-FieldMask': 'places.id,places.types,places.displayName,places.location,places.primaryTypeDisplayName,places.shortFormattedAddress'
 		},
-		body: JSON.stringify({ textQuery: query, maxResultCount: near ? 8 : 5, ...(near ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 8000 } } } : {}) })
+		body: JSON.stringify({
+			textQuery: query,
+			maxResultCount: near ? 8 : bias ? 8 : 5,
+			...(near
+				? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 8000 } } }
+				: bias
+					? { locationBias: { rectangle: { low: { latitude: bias.south, longitude: bias.west }, high: { latitude: bias.north, longitude: bias.east } } } }
+					: {})
+		})
 	});
 	if (!res.ok) return [];
 	const data = (await res.json()) as {

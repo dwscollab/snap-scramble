@@ -1,3 +1,4 @@
+import { distanceKm } from '$lib/game/rules';
 // Place names and destination search. Server mode calls Google Geocoding and
 // Places through SvelteKit routes (server key stays on the server).
 import { tuning } from '$lib/game/config';
@@ -39,7 +40,8 @@ export const geo = {
 		}
 	},
 
-	async search(q: string, role: 'destination' | 'start' | 'stop' = 'destination'): Promise<Place[]> {
+	/** `trip`: places already chosen (start, destination, stops); results are biased to them and far-off ones dropped. */
+	async search(q: string, role: 'destination' | 'start' | 'stop' = 'destination', trip: { lat: number; lng: number }[] = []): Promise<Place[]> {
 		const query = q.trim();
 		if (services.geo === 'mock') {
 			const base = role === 'destination' ? demoDestination : demoPoints[role];
@@ -47,9 +49,11 @@ export const geo = {
 		}
 		if (!query) return [];
 		try {
-			const res = await fetch(`/api/geo/places?q=${encodeURIComponent(query)}`);
+			const box = tripBox(trip);
+			const res = await fetch(`/api/geo/places?q=${encodeURIComponent(query)}${box ? `&box=${box.join(',')}` : ''}`);
 			if (!res.ok) return [];
-			return ((await res.json()) as { places: Place[] }).places;
+			// a stop has to be on the way: within about 100 km of the drive
+			return nearTrip(((await res.json()) as { places: Place[] }).places, trip, role === 'stop' && trip.length > 1 ? 100 : undefined);
 		} catch {
 			return [];
 		}
@@ -106,3 +110,37 @@ export const geo = {
 		}
 	}
 };
+
+/** A box around the trip's known points, padded about 80 km, for biasing searches. */
+export function tripBox(points: { lat: number; lng: number }[]): [number, number, number, number] | null {
+	if (!points.length) return null;
+	const pad = 0.75;
+	const lats = points.map((p) => p.lat);
+	const lngs = points.map((p) => p.lng);
+	const r = (n: number) => Math.round(n * 1000) / 1000;
+	return [r(Math.max(-90, Math.min(...lats) - pad)), r(Math.max(-180, Math.min(...lngs) - pad)), r(Math.min(90, Math.max(...lats) + pad)), r(Math.min(180, Math.max(...lngs) + pad))];
+}
+
+/** Distance (km) from a point to the line through `line` (one point is fine). Flat-earth math, fine at trip scale. */
+export function kmFromLine(p: { lat: number; lng: number }, line: { lat: number; lng: number }[]): number {
+	if (line.length === 1) return distanceKm(line[0], p);
+	let best = Infinity;
+	for (let k = 1; k < line.length; k++) {
+		const a = line[k - 1];
+		const b = line[k];
+		const cos = Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+		const ax = a.lng * cos, ay = a.lat, bx = b.lng * cos, by = b.lat, px = p.lng * cos, py = p.lat;
+		const dx = bx - ax, dy = by - ay;
+		const len = dx * dx + dy * dy;
+		const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
+		best = Math.min(best, distanceKm(p, { lat: ay + t * dy, lng: (ax + t * dx) / cos }));
+	}
+	return best;
+}
+
+/** Closest results to the trip first. With `maxKm`, drop results farther than that from the trip's line. */
+export function nearTrip<T extends { lat: number; lng: number }>(places: T[], trip: { lat: number; lng: number }[], maxKm?: number): T[] {
+	if (!trip.length) return places;
+	const sorted = [...places].sort((a, b) => kmFromLine(a, trip) - kmFromLine(b, trip));
+	return maxKm ? sorted.filter((p) => kmFromLine(p, trip) <= maxKm) : sorted;
+}
