@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { makePlayerToken } from '$lib/server/claim';
 import { scheduleProblem } from '$lib/game/waves';
 import type { WeekendSchedule } from '$lib/game/types';
 import { makeCode } from '$lib/game/rules';
@@ -70,7 +71,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		.select('id')
 		.single();
 	if (pe) error(500, pe.message);
-	return json({ gameId: game.id, code: game.code, playerId: player.id });
+	return json({ gameId: game.id, code: game.code, playerId: player.id, token: makePlayerToken(game.id, player.id) });
 };
 
 /** Keep only a well-formed weekend schedule from the request. */

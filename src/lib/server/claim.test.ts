@@ -19,3 +19,14 @@ describe('guest claim token', () => {
 		expect(readClaimToken('nonsense', 2000)).toBeNull();
 	});
 });
+
+describe('player token', async () => {
+	const { makePlayerToken, readPlayerToken } = await import('./claim');
+	it('names the same player in the same game, for good', () => {
+		const t = makePlayerToken('game-1', 'player-9');
+		expect(readPlayerToken(t, 'game-1')).toBe('player-9');
+		expect(readPlayerToken(t, 'game-2')).toBeNull();
+		expect(readPlayerToken(t.slice(0, -2) + 'xx', 'game-1')).toBeNull();
+		expect(readPlayerToken('', 'game-1')).toBeNull();
+	});
+});

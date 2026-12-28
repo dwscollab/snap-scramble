@@ -31,7 +31,7 @@ export class GameSession {
 		this.playerId = me.get(this.gameId);
 		const s = await this.be.load(this.gameId);
 		if (!s) {
-			this.error = 'This game isn\'t on this phone or no longer exists.';
+			this.error = 'This game didn\'t load. Hosts: sign in again from the home screen. Players: open the game link again.';
 			this.loading = false;
 			return;
 		}

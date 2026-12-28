@@ -14,7 +14,14 @@ import { publicEnv } from './env';
 /** Gives up on a request after `ms`, so a weak signal can't leave a photo stuck on "Posting". */
 const within = (ms: number) => (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined);
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+/** Runs before each request: a phone waking from a long sleep refreshes its session here first, so the server
+ * and the phone never both spend the same refresh token (Supabase then ends the session for both). */
+let beforeRequest: () => Promise<unknown> = async () => {};
+/** Puts this phone back in a game as the same player when its session was lost (set by the backend). */
+let rejoinHook: ((gameId: string) => Promise<boolean>) | null = null;
+
+async function api<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+	await beforeRequest().catch(() => {});
 	const res = await fetch(path, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } });
 	if (!res.ok) {
 		let msg = '';
@@ -26,6 +33,9 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 		// SvelteKit hides unexpected server errors as "Internal Error"; say something useful instead
 		if (!msg || msg === 'Internal Error') msg = `Something went wrong on our end (error ${res.status}). Try again in a minute.`
 		// the status lets the offline queue keep a photo through a server hiccup (5xx) and drop it on a real refusal (4xx)
+		// a game request refused because the session was lost: get back in as the same player, then try once more
+		const game = /^\/api\/games\/([^/?]+)\/(?!rejoin|join)/.exec(path)?.[1];
+		if (!retried && game && (res.status === 401 || res.status === 403) && rejoinHook && (await rejoinHook(game))) return api<T>(path, init, true);
 		throw Object.assign(new Error(msg), { status: res.status });
 	}
 	return (await res.json()) as T;
@@ -33,6 +43,37 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function createSupabaseBackend(): Backend {
 	const sb: SupabaseClient = createBrowserClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey);
+	beforeRequest = () => sb.auth.getSession();
+	rejoinHook = (gameId) => rejoin(gameId);
+	const tokens = {
+		get: (gameId: string) => {
+			try {
+				return localStorage.getItem(`snap:token:${gameId}`);
+			} catch {
+				return null;
+			}
+		},
+		set: (gameId: string, token?: string) => {
+			if (!token) return;
+			try {
+				localStorage.setItem(`snap:token:${gameId}`, token);
+			} catch {
+				/* private mode */
+			}
+		}
+	};
+	/** Session lost? Put this phone back in the game as the same player, using the token it got when it joined. */
+	async function rejoin(gameId: string): Promise<boolean> {
+		const token = tokens.get(gameId);
+		if (!token) return false;
+		try {
+			await ensureGuest();
+			await api(`/api/games/${gameId}/rejoin`, { method: 'POST', body: JSON.stringify({ token }) });
+			return true;
+		} catch {
+			return false;
+		}
+	}
 	const keys = new Map<string, Promise<string>>();
 	const urls = new Map<string, string>();
 
@@ -114,7 +155,9 @@ export function createSupabaseBackend(): Backend {
 			}
 		},
 		async createGame(settings, prompts, host) {
-			return api('/api/games', { method: 'POST', body: JSON.stringify({ settings, prompts, host }) });
+			const res = await api<{ gameId: string; code: string; playerId: string; token?: string }>('/api/games', { method: 'POST', body: JSON.stringify({ settings, prompts, host }) });
+			tokens.set(res.gameId, res.token);
+			return res;
 		},
 		async findByCode(code) {
 			await ensureGuest();
@@ -122,12 +165,23 @@ export function createSupabaseBackend(): Backend {
 		},
 		async joinGame(gameId, input) {
 			await ensureGuest();
-			return api(`/api/games/${gameId}/join`, { method: 'POST', body: JSON.stringify(input) });
+			const res = await api<{ playerId: string; token?: string }>(`/api/games/${gameId}/join`, { method: 'POST', body: JSON.stringify(input) });
+			tokens.set(gameId, res.token);
+			return res;
 		},
 		async load(gameId) {
 			try {
 				return (await api<{ snapshot: GameSnapshot }>(`/api/games/${gameId}`)).snapshot;
-			} catch {
+			} catch (e) {
+				// signed out or no longer a member on this account: try to get back in as the same player
+				const status = (e as { status?: number }).status;
+				if ((status === 401 || status === 403) && (await rejoin(gameId))) {
+					try {
+						return (await api<{ snapshot: GameSnapshot }>(`/api/games/${gameId}`)).snapshot;
+					} catch {
+						return null;
+					}
+				}
 				return null;
 			}
 		},

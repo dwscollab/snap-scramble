@@ -29,3 +29,29 @@ export function readClaimToken(token: string, now = Date.now()): string | null {
 }
 
 export const CLAIM_DAYS = 30;
+
+// --- Player tokens -------------------------------------------------------------
+// Given to a phone when it joins a game. If the phone's guest session is ever lost
+// (a long sleep, a cleared session), the token puts that phone back in the game as
+// the same player, with their photos and score. It names one player in one game.
+const pkey = () => createHmac('sha256', serverEnv.supabaseServiceKey || 'dev-only').update('snap-scramble player token').digest();
+
+export function makePlayerToken(gameId: string, playerId: string): string {
+	const body = b64(JSON.stringify({ g: gameId, p: playerId }));
+	return `${body}.${createHmac('sha256', pkey()).update(body).digest('base64url')}`;
+}
+
+/** The player a valid token names in this game, or null. */
+export function readPlayerToken(token: string, gameId: string): string | null {
+	const [body, sig] = (token ?? '').split('.');
+	if (!body || !sig) return null;
+	const want = createHmac('sha256', pkey()).update(body).digest();
+	const got = Buffer.from(sig, 'base64url');
+	if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+	try {
+		const { g, p } = JSON.parse(Buffer.from(body, 'base64url').toString()) as { g?: string; p?: string };
+		return g === gameId && typeof p === 'string' && p ? p : null;
+	} catch {
+		return null;
+	}
+}
