@@ -22,6 +22,10 @@ export const fitsSolo = (p: Pick<Prompt, 'text' | 'duo'>) => !GROUP_WORDS.test(p
 /** Two people head to head: prompts for one of you or both of you, never a crew. ("The home team's colors" is fine.) */
 const CREW_WORDS = /\b(crew|crews|teammates?|your team|whole team|your group|the group|everyone in|everyone)\b/i;
 export const fitsTwo = (p: Pick<Prompt, 'text'>) => !CREW_WORDS.test(p.text);
+/** Both players in one shot only works when the prompt says how it's taken. */
+const BOTH_IN_SHOT = /\b(the two of you|both of you|you two|you both|together)\b/i;
+const HOW_TAKEN = /\b(selfie|mirror|reflection|self-timer|timer|ask (someone|a stranger|the bartender|a fan|a server)|someone snap)\b/i;
+export const twoCanShoot = (text: string) => !BOTH_IN_SHOT.test(text) || HOW_TAKEN.test(text);
 /** A title that says it's two people ("date nite", "anniversary trip"). */
 export const soundsLikeTwo = (title?: string | null) =>
 	/\b(date|dates|couples?|two of us|us two|just us|honeymoon|anniversary|babymoon|valentines?)\b/i.test(title ?? '');
@@ -38,7 +42,7 @@ export function eligiblePrompts(settings: Pick<GameSettings, 'rating' | 'packs' 
 			ratingAllowed(p.rating, settings.rating) &&
 			(p.location !== 'destination' || !!settings.destination) &&
 			(settings.occasion !== 'solo' || fitsSolo(p)) &&
-			(!two || fitsTwo(p)) &&
+			(!two || (fitsTwo(p) && (!!p.duo || twoCanShoot(p.text)))) &&
 			fitsSetting(p, settings.occasion)
 	);
 }

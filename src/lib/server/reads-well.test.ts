@@ -28,7 +28,7 @@ describe('two-person games', () => {
 		const { readsWell } = await import('./ai');
 		expect(readsWell('Your crew as a band album cover', { occasion: 'night_out', players: 'two' }, 0)).toBe(false);
 		expect(readsWell('Your crew as a band album cover', { occasion: 'night_out', title: 'date nite' }, 0)).toBe(false);
-		expect(readsWell('The two of you as a band album cover', { occasion: 'night_out', title: 'date nite' }, 0)).toBe(true);
+		expect(readsWell('Your date as a band album cover', { occasion: 'night_out', title: 'date nite' }, 0)).toBe(true);
 		expect(readsWell('Your crew as a band album cover', { occasion: 'night_out', title: 'Mia birthday' }, 0)).toBe(true);
 	});
 	it('the library leaves out group prompts for two', async () => {
@@ -36,5 +36,16 @@ describe('two-person games', () => {
 		const two = eligiblePrompts({ rating: 'family', packs: ['town', 'car', 'hockey'], destination: null, occasion: 'road_trip', title: 'Date nite drive' });
 		expect(two.length).toBeGreaterThan(20);
 		expect(two.filter((p) => /\b(crew|teammates?|your team)\b/i.test(p.text))).toEqual([]);
+	});
+});
+
+describe('two players each take their own photo', () => {
+	it('drops both-in-the-shot prompts that do not say how', async () => {
+		const { readsWell } = await import('./ai');
+		const two = { occasion: 'night_out' as const, players: 'two' as const };
+		expect(readsWell('The two of you as a hockey card', two, 0)).toBe(false);
+		expect(readsWell('The two of you as a hockey card, in a mirror selfie', two, 0)).toBe(true);
+		expect(readsWell('Your date mid-laugh at the bar', two, 0)).toBe(true);
+		expect(readsWell('Both of you kissing with the self-timer', two, 0)).toBe(true);
 	});
 });

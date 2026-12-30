@@ -432,6 +432,7 @@
 										{#if p.lastCall}<span class="tag strong">{game.drops ? 'Final drop · 2×' : 'Last call · 2×'}</span>{/if}
 										{#if bonusTag(p)}<span class="tag bonus">{bonusTag(p)}</span>{/if}
 										{#if p.involvesPeople}<span class="tag">Ask first</span>{/if}
+										{#if p.duo && game.players === 'two'}<span class="tag">Self-timer</span>{/if}
 										{#if st === 'pass'}<span class="tag strong">Counted</span>{:else if st === 'voting'}<span class="tag">Vote</span>{:else if st === 'judging'}<span class="tag">Judging</span>{:else if st === 'host'}<span class="tag">Host call</span>{:else if st === 'fail'}<span class="tag">Try again</span>{/if}
 									</span>
 								</button>

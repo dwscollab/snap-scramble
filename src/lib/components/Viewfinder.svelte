@@ -186,6 +186,34 @@
 		return true;
 	};
 
+	// Self-timer, so two people can both be in the shot with the phone propped up.
+	const timerChoices = [0, 3, 10];
+	let timerSecs = $state(0);
+	let counting = $state<number | null>(null);
+	let tick: ReturnType<typeof setInterval> | null = null;
+	function press() {
+		if (counting !== null) {
+			// a second press cancels the countdown
+			if (tick) clearInterval(tick);
+			counting = null;
+			return;
+		}
+		if (!timerSecs) return shoot();
+		counting = timerSecs;
+		tick = setInterval(() => {
+			if (counting === null) return;
+			counting -= 1;
+			if (counting <= 0) {
+				if (tick) clearInterval(tick);
+				counting = null;
+				shoot();
+			}
+		}, 1000);
+	}
+	$effect(() => () => {
+		if (tick) clearInterval(tick);
+	});
+
 	/** Grab the centered square (after zoom) from the current frame, matching what the window shows. */
 	function shoot() {
 		if (!video || !ready) return;
@@ -233,6 +261,7 @@
 			<span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span><span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
 			{#if pinch}<span class="zoomread" aria-hidden="true">{zoomText}</span>{/if}
 			{#if !ready}<span class="opening" aria-hidden="true">Opening the camera…</span>{/if}
+			{#if counting !== null}<span class="countdown" role="timer" aria-live="assertive">{counting}</span>{/if}
 		</div>
 		</div>
 	</div>
@@ -244,8 +273,9 @@
 		<div class="start">
 			<button type="button" class="icon zoomcycle" onclick={cycleZoom} aria-label="Zoom {zoomText.replace('×', ' times')}. Tap for {nextZoom} times">{zoomText}</button>
 		</div>
-		<button class="shutter" onclick={shoot} disabled={!ready} aria-label="Take the photo"><span aria-hidden="true"></span></button>
+		<button class="shutter" onclick={press} disabled={!ready} aria-label={counting !== null ? 'Cancel the timer' : timerSecs ? `Take the photo in ${timerSecs} seconds` : 'Take the photo'}><span aria-hidden="true"></span></button>
 		<div class="end">
+			<button type="button" class="icon timer" onclick={() => (timerSecs = timerChoices[(timerChoices.indexOf(timerSecs) + 1) % timerChoices.length])} aria-label={timerSecs ? `Self-timer ${timerSecs} seconds. Tap to change` : 'Self-timer off. Tap to turn on'}>{#if timerSecs}{timerSecs}s{:else}<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 9v4l2.5 2M9 2h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>{/if}</button>
 			{#if canFlip}
 				<button class="icon flip" onclick={() => (facing = facing === 'user' ? 'environment' : 'user')} aria-label={facing === 'user' ? 'Switch to the back camera' : 'Switch to the selfie camera'}>
 					<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 13a8 8 0 0 0 14.6 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M5 3v4h4M19 21v-4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -419,6 +449,24 @@
 	}
 	.end {
 		justify-self: end;
+		display: flex;
+		gap: 8px;
+	}
+	.timer {
+		font: inherit;
+		font-size: 0.9375rem;
+		font-weight: 700;
+	}
+	.countdown {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		font-size: 6rem;
+		font-weight: 800;
+		color: #fff;
+		text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+		pointer-events: none;
 	}
 	.start {
 		justify-self: start;
