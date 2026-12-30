@@ -4,7 +4,8 @@
 import { error } from '@sveltejs/kit';
 import type { User } from '@supabase/supabase-js';
 import { narrate } from '$lib/game/narrator';
-import { resolveAll } from '$lib/game/rules';
+import { isBooted, resolveAll } from '$lib/game/rules';
+import type { Crew } from '$lib/game/types';
 import type { Game, GameSnapshot, Photo, Player } from '$lib/game/types';
 import { hostLine } from './ai';
 import { supabaseAdmin } from './supabase';
@@ -33,6 +34,8 @@ export function rowToGame(r: any): Game {
 		explore: s.explore ?? null,
 		spots: s.spots ?? null,
 		afterDark: s.afterDark ?? false,
+		allowTeams: s.allowTeams ?? false,
+		crew: s.crew ?? undefined,
 		status: r.status,
 		prompts: r.prompts ?? [],
 		createdAt: ms(r.created_at)!,
@@ -106,6 +109,7 @@ export async function requireMember(locals: App.Locals, gameId: string, opts: { 
 	const { data: pr } = await db.from('players').select('id').eq('game_id', gameId).eq('user_id', user.id).maybeSingle();
 	const player = pr ? (snapshot.players.find((p) => p.id === pr.id) ?? null) : null;
 	if (!player && !isHost) error(403, 'You are not in this game');
+	if (player && isBooted(snapshot.game, player.id)) error(403, 'The host removed you from this game');
 	if (opts.host && !isHost) error(403, 'Only the host can do that');
 	return { user, snapshot, player, isHost };
 }
@@ -126,4 +130,29 @@ export async function settle(before: GameSnapshot): Promise<GameSnapshot> {
 	}
 	await db.from('games').update({ updated_at: new Date().toISOString() }).eq('id', gameId);
 	return (await getSnapshot(gameId)) ?? after;
+}
+
+/**
+ * Change a game's teams and roles. They live in games.settings, so two phones changing
+ * them at once would overwrite each other: write only if nothing else changed the game
+ * since we read it, and try again if it did.
+ */
+export async function updateCrew(gameId: string, change: (snapshot: GameSnapshot) => Crew): Promise<void> {
+	const db = supabaseAdmin();
+	for (let tries = 0; tries < 6; tries++) {
+		const { data: row } = await db.from('games').select('settings, updated_at').eq('id', gameId).maybeSingle();
+		if (!row) error(404, 'Game not found');
+		const snap = await getSnapshot(gameId);
+		if (!snap) error(404, 'Game not found');
+		const crew = change(snap);
+		const { data: done } = await db
+			.from('games')
+			.update({ settings: { ...(row.settings ?? {}), crew }, updated_at: new Date().toISOString() })
+			.eq('id', gameId)
+			.eq('updated_at', row.updated_at)
+			.select('id');
+		if (done?.length) return;
+		await new Promise((r) => setTimeout(r, 80 + Math.random() * 120));
+	}
+	error(409, 'Lots happening at once. Try again.');
 }

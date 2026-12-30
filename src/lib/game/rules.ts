@@ -11,6 +11,9 @@ import type {
 	Place,
 	Player,
 	ScoreRow,
+	Crew,
+	MemberRole,
+	Team,
 	Verdict,
 	Vote
 } from './types';
@@ -37,11 +40,16 @@ export function placeCheck(place: Place | null, loc: PhotoLocation | null): Phot
  * How photos are judged in practice. When the host isn't playing, only the host and
  * the AI judge: players never vote, so "Group votes" becomes "AI, then the host".
  */
-export const judgingFor = (game: Pick<Game, 'judging' | 'hostPlays'>): Game['judging'] => (!game.hostPlays && game.judging === 'votes' ? 'ai_votes' : game.judging);
+export const judgingFor = (game: Pick<Game, 'judging' | 'hostPlays' | 'crew'>): Game['judging'] =>
+	!game.hostPlays && game.judging === 'votes' && !Object.values(game.crew?.members ?? {}).some((r) => r.judge && !r.bootedAt) ? 'ai_votes' : game.judging;
 
 export function eligibleVoters(photo: Photo, players: Player[], game: Game): Player[] {
+	// Judges the host named vote instead of everyone; nobody judges their own side's photo.
+	const judges = judgesOf(game, players);
+	if (judges.length) return judges.filter((p) => !sameSide(game, p.id, photo.playerId));
 	if (!game.hostPlays) return []; // the host and the AI judge; players don't vote
 	return players.filter((p) => {
+		if (isBooted(game, p.id) || sameSide(game, p.id, photo.playerId)) return false;
 		if (p.id === photo.playerId) return false;
 		if (p.isHost && !game.hostPlays) return false; // a non-playing host rules instead
 		return true;
@@ -76,10 +84,11 @@ export function resolvePhoto(photo: Photo, votes: Vote[], players: Player[], gam
 		// unsure in AI-only: the host settles it
 		return 'host';
 	}
-	if (!game.hostPlays) return 'host';
+	const named = judgesOf(game, players).length > 0;
+	if (!game.hostPlays && !named) return 'host';
 
 	const voters = eligibleVoters(photo, players, game);
-	if (voters.length === 0) return 'pass'; // nobody can vote: be generous
+	if (voters.length === 0) return named ? 'host' : 'pass'; // nobody can vote: the host decides, or be generous
 	const mine = votes.filter((v) => v.photoId === photo.id && voters.some((p) => p.id === v.playerId));
 	const yes = mine.filter((v) => v.approve).length;
 	const no = mine.length - yes;
@@ -149,10 +158,12 @@ export function photoFor(s: GameSnapshot, playerId: string, promptId: string): P
 
 export function scoreboard(s: GameSnapshot): ScoreRow[] {
 	const promptById = new Map<string, GamePrompt>(s.game.prompts.map((p) => [p.id, p]));
-	const counted = new Map<string, Photo>(); // `${player}:${prompt}` -> earliest passing photo
+	// who scores: a team when the player is on one, else the player
+	const sideOf = (playerId: string) => teamOf(s.game, playerId)?.id ?? playerId;
+	const counted = new Map<string, Photo>(); // `${side}:${prompt}` -> earliest passing photo
 	for (const p of [...s.photos].sort((a, b) => a.createdAt - b.createdAt)) {
-		if (p.status !== 'pass') continue;
-		const k = `${p.playerId}:${p.promptId}`;
+		if (p.status !== 'pass' || isBooted(s.game, p.playerId)) continue;
+		const k = `${sideOf(p.playerId)}:${p.promptId}`;
 		if (!counted.has(k)) counted.set(k, p);
 	}
 	// first-to-complete: earliest passing photo per prompt
@@ -161,21 +172,32 @@ export function scoreboard(s: GameSnapshot): ScoreRow[] {
 		const cur = firstByPrompt.get(p.promptId);
 		if (!cur || p.createdAt < cur.createdAt) firstByPrompt.set(p.promptId, p);
 	}
-	const players = s.players.filter((p) => !p.isHost || s.game.hostPlays);
-	const rows: ScoreRow[] = players.map((pl) => {
+	const players = s.players.filter((p) => (!p.isHost || s.game.hostPlays) && !isBooted(s.game, p.id));
+	const sides = new Map<string, { name: string; members: string[]; team: boolean }>();
+	for (const pl of players) {
+		const t = teamOf(s.game, pl.id);
+		const key = t?.id ?? pl.id;
+		const cur = sides.get(key) ?? { name: t?.name ?? pl.nickname, members: [], team: !!t };
+		cur.members.push(pl.id);
+		sides.set(key, cur);
+	}
+	const rows: ScoreRow[] = [...sides].map(([key, side]) => {
 		let base = 0;
 		let firstBonus = 0;
 		let completed = 0;
 		for (const p of counted.values()) {
-			if (p.playerId !== pl.id) continue;
+			if (sideOf(p.playerId) !== key) continue;
 			const prompt = promptById.get(p.promptId);
 			if (!prompt) continue;
 			base += prompt.points;
 			completed++;
 			if (firstByPrompt.get(p.promptId)?.id === p.id) firstBonus += tuning.firstToCompleteBonus;
 		}
-		const favoriteVotes = s.favorites.filter((f) => s.photos.find((p) => p.id === f.photoId)?.playerId === pl.id).length;
-		return { playerId: pl.id, nickname: pl.nickname, base, firstBonus, favoriteVotes, favoritePoints: 0, total: base + firstBonus, completed };
+		const favoriteVotes = s.favorites.filter((f) => {
+			const owner = s.photos.find((p) => p.id === f.photoId)?.playerId;
+			return !!owner && side.members.includes(owner);
+		}).length;
+		return { playerId: key, nickname: side.name, members: side.team ? side.members : undefined, base, firstBonus, favoriteVotes, favoritePoints: 0, total: base + firstBonus, completed };
 	});
 	const leader = Math.max(0, ...rows.map((r) => r.total));
 	const cap = Math.max(tuning.favoritePoints, Math.round(leader * tuning.favoriteCapShare));
@@ -189,7 +211,7 @@ export function scoreboard(s: GameSnapshot): ScoreRow[] {
 /** Can this player favorite this photo? Not their own, max N per player. */
 export function canFavorite(s: GameSnapshot, playerId: string, photoId: string): boolean {
 	const photo = s.photos.find((p) => p.id === photoId);
-	if (!photo || photo.playerId === playerId || photo.status !== 'pass') return false;
+	if (!photo || sameSide(s.game, photo.playerId, playerId) || photo.status !== 'pass') return false;
 	const mine = s.favorites.filter((f) => f.playerId === playerId);
 	if (mine.some((f) => f.photoId === photoId)) return true; // toggling off
 	return mine.length < tuning.favoriteVotesPerPlayer;
@@ -240,3 +262,30 @@ export function blurReason(photo: Photo): string | null {
 	if (j.sensitiveBy === 'declined') return 'Blurred because the AI judge declined to look at it.';
 	return 'Blurred because the AI judge saw nudity.';
 }
+
+// --- Teams, judges and removed players -----------------------------------------
+export const emptyCrew = (): Crew => ({ teams: [], members: {} });
+export const roleOf = (game: Pick<Game, 'crew'>, playerId: string): MemberRole => game.crew?.members[playerId] ?? {};
+export const isBooted = (game: Pick<Game, 'crew'>, playerId: string) => !!roleOf(game, playerId).bootedAt;
+export const isJudge = (game: Pick<Game, 'crew'>, playerId: string) => !!roleOf(game, playerId).judge && !isBooted(game, playerId);
+/** The team a player is on (not one they only asked to join). */
+export function teamOf(game: Pick<Game, 'crew'>, playerId: string): Team | null {
+	const id = roleOf(game, playerId).team;
+	return (id && game.crew?.teams.find((t) => t.id === id)) || null;
+}
+export const teamMembers = (game: Pick<Game, 'crew'>, teamId: string): string[] =>
+	Object.entries(game.crew?.members ?? {})
+		.filter(([, r]) => r.team === teamId && !r.bootedAt)
+		.map(([id]) => id);
+export const pendingFor = (game: Pick<Game, 'crew'>, teamId: string): string[] =>
+	Object.entries(game.crew?.members ?? {})
+		.filter(([, r]) => r.pending === teamId && !r.bootedAt)
+		.map(([id]) => id);
+/** Same team (a player is always on their own side). */
+export function sameSide(game: Pick<Game, 'crew'>, a: string, b: string): boolean {
+	if (a === b) return true;
+	const ta = roleOf(game, a).team;
+	return !!ta && ta === roleOf(game, b).team;
+}
+export const judgesOf = (game: Pick<Game, 'crew'>, players: Player[]): Player[] => players.filter((p) => isJudge(game, p.id));
+export const cleanTeamName = (s: string) => s.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);

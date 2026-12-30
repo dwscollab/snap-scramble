@@ -12,10 +12,12 @@
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import { getCharacter } from '$lib/content/characters';
 	import { occasions, tuning } from '$lib/game/config';
-	import { canFavorite, photoFor, photoView, timeLeftMs, veilFor } from '$lib/game/rules';
+	import { canFavorite, photoFor, photoView, teamMembers, teamOf, timeLeftMs, veilFor } from '$lib/game/rules';
+	import TeamPanel from '$lib/components/TeamPanel.svelte';
+	import HostPlayers from '$lib/components/HostPlayers.svelte';
 	import { GameSession } from '$lib/game/session.svelte';
 	import type { GamePrompt, Photo, PresetId } from '$lib/game/types';
-	import { flush, onQueueChange } from '$lib/photo/queue';
+	import { flush, onQueueChange, onQueueError } from '$lib/photo/queue';
 	import { demoDrive, demoLocation } from '$lib/photo/location';
 	import { isLocked, isRoutePrompt, kmAhead, milesLabel, shouldUnlock } from '$lib/game/route';
 	import { batchLabel, nextWave, waveDueAt } from '$lib/game/waves';
@@ -84,10 +86,12 @@
 		}
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		const offQueue = onQueueChange((n) => (queued = n));
+		const offErr = onQueueError((msg) => (alertMsg = `A photo didn't post: ${msg}`));
 		void flush();
 		return () => {
 			clearInterval(clock);
 			offQueue();
+			offErr();
 			session.stop();
 		};
 	});
@@ -222,7 +226,12 @@
 
 	function statusOf(prompt: GamePrompt) {
 		if (!s || !meId) return null;
-		return photoFor(s, meId, prompt.id)?.status ?? null;
+		const own = photoFor(s, meId, prompt.id)?.status ?? null;
+		if (own === 'pass') return own;
+		// on a team, a teammate's passing photo counts for everyone
+		const team = teamOf(s.game, meId);
+		if (team && teamMembers(s.game, team.id).some((id) => id !== meId && photoFor(s!, id, prompt.id)?.status === 'pass')) return 'pass';
+		return own;
 	}
 </script>
 
@@ -292,7 +301,12 @@
 		{/if}
 		<HostLineBanner lines={s.lines} characterId={game.characterId} />
 		{#if alertMsg}<p class="notice" role="alert">{alertMsg} <button class="btn small quiet" onclick={() => (alertMsg = null)}>OK</button></p>{/if}
-		{#if queued}<p class="notice">{queued} {queued === 1 ? 'photo' : 'photos'} waiting for signal.</p>{/if}
+		{#if queued}<p class="notice" role="status">{queued === 1 ? '1 photo' : `${queued} photos`} uploading. {queued > 1 ? 'They go one at a time and' : 'It'} {queued > 1 ? 'keep' : 'keeps'} waiting on this phone if the signal drops.</p>{/if}
+
+		{#if session.isHost && game.status !== 'ended'}<HostPlayers {s} {now} {act} />{/if}
+		{#if game.allowTeams && meId && session.player && game.status !== 'ended' && game.status !== 'favorites'}
+			<TeamPanel {s} {meId} {act} link={async () => (await session.api()).teamLink(game.id, meId)} />
+		{/if}
 
 		{#if !session.player && !session.isHost}
 			<div class="panel stack">
@@ -437,10 +451,10 @@
 				<MapView photos={mappable} sensitiveFor={(p) => viewOf(p) !== 'show'} destination={game.destination} route={game.route} targets={game.occasion === 'solo' ? game.prompts.filter((p) => p.place).map((p) => ({ name: placeLabel(p, statusOf(p) === 'pass'), lat: p.place!.lat, lng: p.place!.lng, found: statusOf(p) === 'pass' })) : []} urlFor={(p) => session.url(p)} captionFor={(p) => session.promptText(p.promptId)} byFor={(p) => session.nickname(p.playerId)} />
 			{:else}
 				<table class="scores on-card">
-					<thead><tr><th>Player</th><th>Done</th><th>Points</th></tr></thead>
+					<thead><tr><th>{game.allowTeams ? 'Team or player' : 'Player'}</th><th>Done</th><th>Points</th></tr></thead>
 					<tbody>
 						{#each session.scores as r, i (r.playerId)}
-							<tr class={{ me: r.playerId === meId }}><td>{i + 1}. {r.nickname}</td><td>{r.completed}</td><td><strong>{r.total}</strong>{#if r.firstBonus}<span class="small muted"> (+{r.firstBonus} first)</span>{/if}</td></tr>
+							<tr class={{ me: r.playerId === meId || (!!meId && !!r.members?.includes(meId)) }}><td>{i + 1}. {r.nickname}</td><td>{r.completed}</td><td><strong>{r.total}</strong>{#if r.firstBonus}<span class="small muted"> (+{r.firstBonus} first)</span>{/if}</td></tr>
 						{/each}
 					</tbody>
 				</table>

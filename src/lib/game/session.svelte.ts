@@ -29,7 +29,14 @@ export class GameSession {
 	async start() {
 		this.be = await backend();
 		this.playerId = me.get(this.gameId);
-		const s = await this.be.load(this.gameId);
+		let s: GameSnapshot | null = null;
+		try {
+			s = await this.be.load(this.gameId);
+		} catch (e) {
+			this.error = e instanceof Error ? e.message : 'This game didn\'t load.';
+			this.loading = false;
+			return;
+		}
 		if (!s) {
 			this.error = 'This game didn\'t load. Hosts: sign in again from the home screen. Players: open the game link again.';
 			this.loading = false;

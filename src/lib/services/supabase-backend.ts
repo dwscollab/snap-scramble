@@ -175,6 +175,7 @@ export function createSupabaseBackend(): Backend {
 			} catch (e) {
 				// signed out or no longer a member on this account: try to get back in as the same player
 				const status = (e as { status?: number }).status;
+				if (status === 403 && /removed you/.test((e as Error).message)) throw e; // removed by the host: no way back in
 				if ((status === 401 || status === 403) && (await rejoin(gameId))) {
 					try {
 						return (await api<{ snapshot: GameSnapshot }>(`/api/games/${gameId}`)).snapshot;
@@ -245,6 +246,8 @@ export function createSupabaseBackend(): Backend {
 		removePhoto: (gameId, photoId) => action(gameId, { action: 'remove', photoId }),
 		unlockWave: (gameId, wave, how) => action(gameId, { action: 'wave', wave, host: how === 'host' }),
 		toggleFavorite: (gameId, _playerId, photoId) => action(gameId, { action: 'favorite', photoId }),
+		crew: (gameId, a) => action(gameId, a),
+		teamLink: (gameId) => api<{ teamId: string; invite: string | null }>(`/api/games/${gameId}/team-link`),
 		setPreset: (gameId, _playerId, preset) => action(gameId, { action: 'preset', preset }),
 		timeWarning: (gameId, minutes) => action(gameId, { action: 'time_warning', minutes }),
 		unlockPrompt: (gameId, promptId, how) => action(gameId, how === 'host' ? { action: 'unlock', promptId, host: true } : { action: 'unlock', promptId, lat: how.near.lat, lng: how.near.lng }),

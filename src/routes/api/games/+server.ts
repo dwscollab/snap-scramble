@@ -47,7 +47,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					schedule: settings.occasion === 'weekend' ? cleanSchedule(settings.schedule) : null,
 					explore: settings.occasion === 'solo' ? (settings.explore ?? null) : null,
 					spots: Array.isArray(settings.spots) ? settings.spots.slice(0, 3) : null,
-					afterDark: settings.afterDark
+					afterDark: settings.afterDark,
+					allowTeams: !!settings.allowTeams && settings.occasion !== 'solo'
 				},
 				prompts: clean
 			})

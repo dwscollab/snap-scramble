@@ -55,3 +55,17 @@ export function readPlayerToken(token: string, gameId: string): string | null {
 		return null;
 	}
 }
+
+// --- Team lead links -------------------------------------------------------------
+// The team lead's share link carries this, so it joins someone straight onto the team.
+// It names the lead too, so a link stops working if someone else becomes the lead.
+const tkey = () => createHmac('sha256', serverEnv.supabaseServiceKey || 'dev-only').update('snap-scramble team invite').digest();
+export function makeTeamInvite(gameId: string, teamId: string, leadId: string): string {
+	return createHmac('sha256', tkey()).update(`${gameId}:${teamId}:${leadId}`).digest('base64url').slice(0, 22);
+}
+export function teamInviteOk(invite: string | undefined, gameId: string, teamId: string, leadId: string): boolean {
+	if (!invite) return false;
+	const want = Buffer.from(makeTeamInvite(gameId, teamId, leadId));
+	const got = Buffer.from(invite);
+	return got.length === want.length && timingSafeEqual(got, want);
+}

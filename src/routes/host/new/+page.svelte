@@ -39,6 +39,7 @@
 	let promptCount = $state(12);
 	let timerMinutes = $state<number | null>(null);
 	let hostPlays = $state(true);
+	let allowTeams = $state(false);
 	let judging = $state<Judging>('ai_votes');
 	let characterId = $state(defaultCharacterFor('family', 'road_trip'));
 	/** Once the host picks a character, setup stops choosing one for them. */
@@ -306,6 +307,7 @@
 		promptCount,
 		timerMinutes,
 		hostPlays: occasion === 'solo' ? true : hostPlays,
+		allowTeams: occasion === 'solo' ? false : allowTeams,
 		judging: occasion === 'solo' ? 'ai_only' : !hostPlays && judging === 'votes' ? 'ai_votes' : judging,
 		characterId,
 		destination,
@@ -648,7 +650,9 @@
 				</div>
 			</div>
 			<label class="check"><input type="checkbox" bind:checked={hostPlays} /><span>I'm playing too</span></label>
-			{#if !hostPlays}<p class="muted small">You and the AI judge every photo. Players don't vote.</p>{/if}
+			{#if !hostPlays}<p class="muted small">You and the AI judge every photo. Players don't vote. You can name judges during the game.</p>{/if}
+			<label class="check"><input type="checkbox" bind:checked={allowTeams} /><span>Allow teams</span></label>
+			{#if allowTeams}<p class="muted small">Players can start a team or ask to join one. Each team's lead lets people in.</p>{/if}
 			{/if}
 			<div class="field"><span>Host</span>
 				<div class="chips">{#each cast as c (c.id)}<button class="chip" aria-pressed={characterId === c.id} onclick={() => ((characterId = c.id), (hostPicked = true))}>{c.name}</button>{/each}</div>

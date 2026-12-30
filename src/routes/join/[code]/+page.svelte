@@ -46,8 +46,15 @@
 		joining = true;
 		error = null;
 		try {
-			const { playerId } = await (await backend()).joinGame(summary.gameId, { nickname, preset, consent });
+			const be = await backend();
+			const { playerId } = await be.joinGame(summary.gameId, { nickname, preset, consent });
 			me.set(summary.gameId, playerId);
+			// a team link: join that team (straight on with the team lead's link, else ask the lead)
+			const teamId = page.url.searchParams.get('team');
+			if (teamId) {
+				const invite = page.url.searchParams.get('invite') ?? undefined;
+				await be.crew(summary.gameId, { action: 'team_request', teamId: teamId.slice(0, 40), invite: invite?.slice(0, 60) }, playerId).catch(() => {});
+			}
 			trackGame('player_joined');
 			goto(resolve('/game/[id]', { id: summary.gameId }));
 		} catch (err) {

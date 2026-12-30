@@ -3,7 +3,8 @@
 // BroadcastChannel. Simulated "demo players" let one phone try the whole flow.
 import { hostContext, narrate } from '$lib/game/narrator';
 import { communityPrompts, shareCandidates } from '$lib/game/community';
-import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, toggleFavorite, withBlurTest } from '$lib/game/rules';
+import { cleanNickname, makeCode, makeId, placeCheck, resolveAll, teamOf, toggleFavorite, withBlurTest } from '$lib/game/rules';
+import { applyCrew, CrewError } from '$lib/game/crew';
 import type { Game, GameSnapshot, Photo, Player, Prompt } from '$lib/game/types';
 import type { MyGame } from './backend';
 import { cryptoAvailable, decryptBlob, encryptBlob, newGameKey, sniffType } from '$lib/photo/crypto';
@@ -363,6 +364,26 @@ export function createMockBackend(): Backend {
 			});
 			await Promise.all(keys.map((k) => photos.del(`${gameId}/${k}`).catch(() => {})));
 			for (const k of keys) urlCache.delete(`${gameId}/${k}`);
+		},
+
+		async crew(gameId, a, playerId) {
+			await mutate(gameId, (s) => {
+				const caller = s.players.find((p) => p.id === playerId);
+				const isHost = !!caller?.isHost || s.game.hostId === deviceUser;
+				const team = a.action === 'team_request' ? s.game.crew?.teams.find((t) => t.id === a.teamId) : undefined;
+				try {
+					// demo only: the lead's link carries "lead:<lead id>", with nothing to check it on one phone
+					s.game.crew = applyCrew(s.game, s.players, { playerId: caller?.id ?? null, isHost }, a, { inviteOk: !!team && a.action === 'team_request' && a.invite === `lead:${team.leadId}` });
+				} catch (e) {
+					throw new Error(e instanceof CrewError ? e.message : 'That didn\'t work');
+				}
+			});
+		},
+		async teamLink(gameId, playerId) {
+			const s = read(gameId);
+			const team = s && playerId ? teamOf(s.game, playerId) : null;
+			if (!team) throw new Error("You're not on a team");
+			return { teamId: team.id, invite: team.leadId === playerId ? `lead:${team.leadId}` : null };
 		},
 
 		async toggleFavorite(gameId, playerId, photoId) {

@@ -14,7 +14,7 @@
 	import LookStrip from './LookStrip.svelte';
 	import { trackGame } from '$lib/analytics';
 	import { pickLocation, startFix } from '$lib/photo/location';
-	import { enqueue, looksOffline } from '$lib/photo/queue';
+	import { enqueue, flush } from '$lib/photo/queue';
 	import { isMock } from '$lib/services/env';
 	import { tuning } from '$lib/game/config';
 	import { untrack } from 'svelte';
@@ -244,13 +244,19 @@
 				blurTest: blurTest,
 				location
 			};
-			const be = await session.api();
-			try {
+			if (isMock) {
+				const be = await session.api();
 				await be.submitPhoto(session.gameId, input);
-			} catch (err) {
-				if (!isMock && looksOffline(err)) {
+			} else {
+				// every photo waits on the phone and uploads in turn, one at a time, so several
+				// quick shots (or a weak signal) never pile up or get lost
+				try {
 					await enqueue(session.gameId, input);
-				} else throw err;
+					void flush();
+				} catch {
+					// the phone won't store it (private browsing, storage full): send it straight away
+					await (await session.api()).submitPhoto(session.gameId, input);
+				}
 			}
 			trackGame('photo_posted', session.game);
 			onclose(true);

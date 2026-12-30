@@ -44,20 +44,39 @@ export function onQueueChange(fn: (n: number) => void): () => void {
 	return () => (listeners = listeners.filter((l) => l !== fn));
 }
 
+let errorListeners: ((msg: string) => void)[] = [];
+/** Hear about a photo the game refused (not a signal problem), so the player knows it didn't post. */
+export function onQueueError(fn: (msg: string) => void): () => void {
+	errorListeners.push(fn);
+	return () => (errorListeners = errorListeners.filter((l) => l !== fn));
+}
+
+/**
+ * Upload waiting photos one at a time, oldest first, until none are left. Only one
+ * flush runs at once; photos added while it runs are picked up before it stops.
+ */
 export async function flush() {
 	if (flushing) return;
 	flushing = true;
 	try {
 		const be = await backend();
-		for (const key of await db.keys()) {
+		for (;;) {
+			const key = (await db.keys()).sort()[0];
+			if (!key) break;
 			const item = await db.get(key);
-			if (!item) continue;
+			if (!item) {
+				await db.del(key);
+				continue;
+			}
+			void notify();
 			try {
 				await be.submitPhoto(item.gameId, item.input);
 				await db.del(key);
 			} catch (e) {
-				if (looksOffline(e)) break;
-				await db.del(key); // a real rejection (game ended, etc.): drop it
+				if (looksOffline(e)) break; // try again when signal is back
+				await db.del(key); // a real refusal (game ended, etc.): drop it and say so
+				const msg = e instanceof Error && e.message ? e.message : 'A photo didn\'t post.';
+				errorListeners.forEach((l) => l(msg));
 			}
 		}
 	} finally {

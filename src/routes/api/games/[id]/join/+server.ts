@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { cleanNickname } from '$lib/game/rules';
+import { cleanNickname, isBooted } from '$lib/game/rules';
 import type { PresetId } from '$lib/game/types';
 import { getSnapshot, settle } from '$lib/server/games';
 import { supabaseAdmin } from '$lib/server/supabase';
@@ -17,6 +17,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (adult && (user.is_anonymous || !consent)) error(403, 'Adult games need a signed-in player who confirms their age');
 	const db = supabaseAdmin();
 	const { data: existing } = await db.from('players').select('id').eq('game_id', params.id).eq('user_id', user.id).maybeSingle();
+	if (existing && isBooted(before.game, existing.id)) error(403, 'The host removed you from this game');
 	if (existing) return json({ playerId: existing.id, token: makePlayerToken(params.id, existing.id) });
 	let name = cleanNickname(nickname) || 'Player';
 	if (before.players.some((p) => p.nickname.toLowerCase() === name.toLowerCase())) name = `${name} ${before.players.length + 1}`.slice(0, 20);

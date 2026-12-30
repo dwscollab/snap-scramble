@@ -189,6 +189,34 @@ export interface GameSettings {
 	/** Extra real places to visit, like LGBTQ+ spots nearby for the Pride pack. */
 	spots?: Place[] | null;
 	afterDark: boolean;
+	/** Players can start teams (each with a team lead) or ask to join one. */
+	allowTeams?: boolean;
+}
+
+/** A team players started in a game. The team lead approves who joins. */
+export interface Team {
+	id: string;
+	name: string;
+	leadId: string;
+	createdAt: number;
+}
+
+/** One player's role in a game, set by the host or a team lead. */
+export interface MemberRole {
+	/** The team they're on. */
+	team?: string;
+	/** A team they asked to join; the team lead hasn't answered yet. */
+	pending?: string;
+	/** The host made them a judge. */
+	judge?: boolean;
+	/** The host removed them; they can't come back. */
+	bootedAt?: number;
+}
+
+/** Teams and roles in a game, kept with the game's settings. */
+export interface Crew {
+	teams: Team[];
+	members: Record<string, MemberRole>;
 }
 
 export interface Game extends GameSettings {
@@ -201,6 +229,8 @@ export interface Game extends GameSettings {
 	startedAt: number | null;
 	endsAt: number | null;
 	endedAt: number | null;
+	/** Teams, judges and removed players. */
+	crew?: Crew;
 }
 
 export interface Player {
@@ -280,7 +310,10 @@ export interface GameSnapshot {
 }
 
 export interface ScoreRow {
+	/** The player, or the team when the player is on one. */
 	playerId: string;
+	/** Set when the row is a team: its members' player ids. */
+	members?: string[];
 	nickname: string;
 	base: number;
 	firstBonus: number;

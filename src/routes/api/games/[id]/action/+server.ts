@@ -1,10 +1,12 @@
 import { error, json } from '@sveltejs/kit';
+import { applyCrew, CrewError, crewActions, type CrewAction } from '$lib/game/crew';
+import { teamInviteOk } from '$lib/server/claim';
 import { canFavorite } from '$lib/game/rules';
 import { openRoutePrompt } from '$lib/game/route';
 import { batchLabel, openWave, waveLine } from '$lib/game/waves';
 import { hostContext } from '$lib/game/narrator';
 import type { PresetId } from '$lib/game/types';
-import { requireMember, settle } from '$lib/server/games';
+import { requireMember, settle, updateCrew } from '$lib/server/games';
 import { hostLine, reviewHostPrompts } from '$lib/server/ai';
 import { shareCandidates } from '$lib/game/community';
 import { supabaseAdmin } from '$lib/server/supabase';
@@ -25,10 +27,26 @@ type Body =
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const body = (await request.json()) as Body;
-	const hostOnly = ['start', 'end', 'finish', 'rule', 'time_warning', 'remove'].includes(body.action) || ((body.action === 'unlock' || body.action === 'wave') && !!body.host);
+	const hostOnly = ['start', 'end', 'finish', 'rule', 'time_warning', 'remove', 'judge', 'boot'].includes(body.action) || ((body.action === 'unlock' || body.action === 'wave') && !!body.host);
 	const { snapshot: s, player, isHost } = await requireMember(locals, params.id, { host: hostOnly });
 	const db = supabaseAdmin();
 	const now = new Date();
+
+	if ((crewActions as readonly string[]).includes(body.action)) {
+		const ca = body as unknown as CrewAction;
+		await updateCrew(s.game.id, (snap) => {
+			try {
+				const team = ca.action === 'team_request' ? snap.game.crew?.teams.find((t) => t.id === ca.teamId) : undefined;
+				return applyCrew(snap.game, snap.players, { playerId: player?.id ?? null, isHost }, ca, {
+					inviteOk: !!team && ca.action === 'team_request' && teamInviteOk(ca.invite, snap.game.id, team.id, team.leadId)
+				});
+			} catch (e) {
+				if (e instanceof CrewError) error(e.status, e.message);
+				throw e;
+			}
+		});
+		return json({ snapshot: await settle(s) });
+	}
 
 	switch (body.action) {
 		case 'start': {

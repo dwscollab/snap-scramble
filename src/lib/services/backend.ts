@@ -1,6 +1,7 @@
 // The game backend contract. `mock` keeps everything on this device (with
 // simulated players for the demo); `supabase` is the real multi-phone backend.
 import type { GamePrompt, GameSettings, GameSnapshot, Photo, PhotoLocation, PresetId } from '$lib/game/types';
+import type { CrewAction } from '$lib/game/crew';
 import { services } from './env';
 
 export interface SubmitPhotoInput {
@@ -77,6 +78,10 @@ export interface Backend {
 	/** All-night games: drop the next wave, once it's due ('time') or any time (host). */
 	unlockWave(gameId: string, wave: number, how: 'time' | 'host'): Promise<void>;
 	photoUrl(gameId: string, key: string): Promise<string>;
+	/** Teams, judges and removing players (see game/crew.ts). `playerId`: who's asking on this phone. */
+	crew(gameId: string, action: CrewAction, playerId: string | null): Promise<void>;
+	/** The share link details for my team: the lead's link has an invite that skips approval. */
+	teamLink(gameId: string, playerId: string | null): Promise<{ teamId: string; invite: string | null }>;
 	/** Mock only: add simulated players so one phone can try the whole flow. */
 	addDemoPlayers?(gameId: string, count: number): Promise<void>;
 	/** Mock only: let simulated players take a turn (called on a timer by the host's phone). */

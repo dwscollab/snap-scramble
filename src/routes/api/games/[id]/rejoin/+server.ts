@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import { readPlayerToken } from '$lib/server/claim';
+import { isBooted } from '$lib/game/rules';
 import { getSnapshot } from '$lib/server/games';
 import { supabaseAdmin } from '$lib/server/supabase';
 import type { RequestHandler } from './$types';
@@ -18,6 +19,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const db = supabaseAdmin();
 	const { data: row } = await db.from('players').select('id, user_id, is_host').eq('id', playerId).eq('game_id', params.id).maybeSingle();
 	if (!row) error(404, 'That player left the game');
+	if (isBooted(snapshot.game, row.id)) error(403, 'The host removed you from this game');
 	if (row.user_id === user.id) return json({ playerId: row.id });
 	// The host signs in with email to get back in, so hosting can't move to a guest account.
 	if (row.is_host) error(403, 'Hosts sign in with email to get back in');
