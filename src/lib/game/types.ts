@@ -182,6 +182,8 @@ export interface GameSettings {
 	route?: TripRoute | null;
 	/** Night out and party: an open-ended game with new prompts dropping in waves. */
 	allNight?: boolean;
+	/** Timed drops: a few prompts at a time, a new drop every so often; the first good photo in a drop earns a bonus. */
+	drops?: { size: number; minutes: number } | null;
 	/** Weekend apart: when each later batch opens and when the game ends (batch 1 opens at Start). */
 	schedule?: WeekendSchedule | null;
 	/** Solo explorer: the area and the real places to find. */

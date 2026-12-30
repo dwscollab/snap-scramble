@@ -63,3 +63,30 @@ describe('weekend apart', () => {
 		expect(library.filter((p) => p.pack === 'weekend').length).toBeGreaterThanOrEqual(30);
 	});
 });
+
+describe('timed drops', async () => {
+	const { assignDrops, openWave, waveDueAt, dropBonusEnds } = await import('./waves');
+	const { scoreboard } = await import('./rules');
+	const mk = (i: number) => ({ id: `p${i}`, text: `P${i}`, difficulty: 'easy', points: 10, place: null }) as never;
+	it('splits prompts into drops, the final drop double, route prompts left out', () => {
+		const route = { id: 'r', text: 'R', difficulty: 'easy', points: 10, pack: 'route', alongKm: 5, place: { name: 'x', lat: 0, lng: 0, radiusKm: 1 } } as never;
+		const list = assignDrops([mk(0), mk(1), mk(2), route, mk(3), mk(4)], 2);
+		expect(list.map((p) => p.wave)).toEqual([0, 0, 1, undefined, 1, 2]);
+		expect(list[5]).toMatchObject({ lastCall: true, points: 20 });
+		const game = { prompts: list, startedAt: 0, schedule: null, drops: { size: 2, minutes: 15 } } as never;
+		expect(waveDueAt(game, 1)).toBe(15 * 60_000);
+		expect(openWave(game, 1, 'time', 10 * 60_000)).toBeNull();
+		expect(openWave(game, 1, 'time', 15 * 60_000)!.opened.length).toBe(2);
+		expect(dropBonusEnds(game, list[0])).toBe(15 * 60_000);
+	});
+	it('the first good photo before the next drop gets the bonus', () => {
+		const prompts = assignDrops([mk(0), mk(1)], 2);
+		const game = { prompts, startedAt: 0, drops: { size: 2, minutes: 10 }, hostPlays: true } as never;
+		const players = [{ id: 'a', nickname: 'A' }, { id: 'b', nickname: 'B' }] as never[];
+		const ph = (id: string, player: string, promptId: string, at: number) => ({ id, playerId: player, promptId, createdAt: at, status: 'pass' });
+		const s = { game, players, photos: [ph('1', 'a', 'p0', 60_000), ph('2', 'b', 'p0', 90_000), ph('3', 'b', 'p1', 11 * 60_000)], votes: [], favorites: [], lines: [] } as never;
+		const board = scoreboard(s);
+		expect(board.find((r) => r.playerId === 'a')!.firstBonus).toBe(10);
+		expect(board.find((r) => r.playerId === 'b')!.firstBonus).toBe(0); // p1 came after the window
+	});
+});

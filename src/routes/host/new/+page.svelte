@@ -13,7 +13,7 @@
 	import { buildPromptList, customPrompt, personalDetailIssue, playersFor, swapPrompt } from '$lib/game/promptlist';
 	import { distanceKm, makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
-	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
+	import { assignBatches, assignDrops, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
 	import type { GamePrompt, GameSettings, Judging, Occasion, Place, PresetId, Prompt, Rating, SoloPlace, TripRoute } from '$lib/game/types';
 	import { startFix } from '$lib/photo/location';
 	import { soloActivity } from '$lib/game/solo';
@@ -51,6 +51,10 @@
 	/** Once the host picks a character, setup stops choosing one for them. */
 	let hostPicked = $state(false);
 	let allNight = $state(false);
+	// timed drops: a few prompts at a time with a countdown; the first good photo in a drop earns a bonus
+	let dropsOn = $state(false);
+	let dropSize = $state(3);
+	let dropMinutes = $state(15);
 	// weekend apart: when the Saturday and Sunday batches open and when it ends (local time)
 	const startWeekend = defaultWeekend();
 	let satAt = $state(toLocalInput(startWeekend.batchAt[0]));
@@ -252,6 +256,7 @@
 	}
 	function setAllNight(on: boolean) {
 		allNight = on;
+		if (on) dropsOn = false;
 		if (on) {
 			timerMinutes = null;
 			promptCount = tuning.allNight.promptCounts[1];
@@ -321,6 +326,7 @@
 		destination,
 		route: occasion === 'road_trip' ? route : null,
 		allNight: (occasion === 'night_out' || occasion === 'party') && allNight,
+		drops: dropsOn && occasion !== 'weekend' && occasion !== 'solo' ? { size: dropSize, minutes: dropMinutes } : null,
 		schedule: occasion === 'weekend' ? schedule : null,
 		explore: occasion === 'solo' && exploreCenter ? { center: exploreCenter, radiusKm, places: explorePlaces } : null,
 		spots: rating === '21plus' && packs.includes('pride21') && prideSpots.length ? prideSpots : null,
@@ -332,7 +338,7 @@
 	let draftSource = $state<'library' | 'ai'>('library');
 	let drafting = $state(false);
 	let custom = $state('');
-	const shown = $derived(isWeekend ? assignBatches(prompts) : allNight ? assignWaves(prompts) : prompts);
+	const shown = $derived(isWeekend ? assignBatches(prompts) : allNight ? assignWaves(prompts) : settings.drops ? assignDrops(prompts, settings.drops.size) : prompts);
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
@@ -424,7 +430,7 @@
 		try {
 			const be = await backend();
 			const list = $state.snapshot(prompts) as GamePrompt[];
-			const res = await be.createGame($state.snapshot(settings) as GameSettings, isWeekend ? assignBatches(list) : settings.allNight ? assignWaves(list) : list, { nickname, preset });
+			const res = await be.createGame($state.snapshot(settings) as GameSettings, isWeekend ? assignBatches(list) : settings.allNight ? assignWaves(list) : settings.drops ? assignDrops(list, settings.drops.size) : list, { nickname, preset });
 			me.set(res.gameId, res.playerId);
 			trackGame('game_created', settings);
 			goto(resolve('/game/[id]', { id: res.gameId }));
@@ -635,6 +641,21 @@
 					<input type="checkbox" checked={allNight} onchange={(e) => setAllNight(e.currentTarget.checked)} />
 					<span>All night: new prompts every {tuning.allNight.waveMinutes} min, last wave double</span>
 				</label>
+			{/if}
+			{#if !isWeekend && !isSolo}
+				<label class="check">
+					<input type="checkbox" checked={dropsOn} onchange={(e) => ((dropsOn = e.currentTarget.checked), dropsOn && allNight && setAllNight(false))} />
+					<span>Timed drops: a few prompts at a time, first good photo gets +{tuning.drops.bonus}</span>
+				</label>
+				{#if dropsOn}
+					<div class="field"><span>Prompts per drop</span>
+						<div class="chips">{#each tuning.drops.sizes as n (n)}<button class="chip" aria-pressed={dropSize === n} onclick={() => (dropSize = n)}>{n}</button>{/each}</div>
+					</div>
+					<div class="field"><span>New drop every</span>
+						<div class="chips">{#each tuning.drops.minutes as m (m)}<button class="chip" aria-pressed={dropMinutes === m} onclick={() => (dropMinutes = m)}>{m} min</button>{/each}</div>
+					</div>
+					<p class="muted small">{Math.ceil(promptCount / dropSize)} drops over about {Math.max(0, Math.ceil(promptCount / dropSize) - 1) * dropMinutes + dropMinutes} min. The final drop counts double.</p>
+				{/if}
 			{/if}
 			{#if isWeekend}
 				<p class="muted small">The first batch opens when you start the game. The others open on their own, or you can open them early.</p>

@@ -1,5 +1,6 @@
 // Pure game rules shared by the mock backend and the server. No I/O here.
 import { tuning } from './config';
+import { dropBonusEnds } from './waves';
 import type {
 	Favorite,
 	Game,
@@ -191,7 +192,11 @@ export function scoreboard(s: GameSnapshot): ScoreRow[] {
 			if (!prompt) continue;
 			base += prompt.points;
 			completed++;
-			if (firstByPrompt.get(p.promptId)?.id === p.id) firstBonus += tuning.firstToCompleteBonus;
+			if (firstByPrompt.get(p.promptId)?.id === p.id) {
+				// timed drops: the first good photo earns the bigger drop bonus, if it came before the next drop
+				const ends = dropBonusEnds(s.game, prompt);
+				firstBonus += ends === null ? tuning.firstToCompleteBonus : p.createdAt <= ends ? tuning.drops.bonus : 0;
+			}
 		}
 		const favoriteVotes = s.favorites.filter((f) => {
 			const owner = s.photos.find((p) => p.id === f.photoId)?.playerId;

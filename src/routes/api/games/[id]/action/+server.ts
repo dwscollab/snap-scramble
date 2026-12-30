@@ -115,7 +115,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			const res = openWave(s.game, Number(body.wave), body.host ? 'host' : 'time', now.getTime());
 			if (!res) break; // not due yet, already out, or out of order
 			await db.from('games').update({ prompts: res.prompts }).eq('id', s.game.id);
-			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { ...hostContext(s), prompt: waveLine(res.opened, batchLabel(s.game, Number(body.wave)) ?? undefined) });
+			const text = await hostLine(s.game.characterId, s.game.rating, 'prompt_drop', { ...hostContext(s), prompt: waveLine(res.opened, batchLabel(s.game, Number(body.wave)) ?? undefined, !!s.game.drops) });
 			await db.from('host_lines').insert({ game_id: s.game.id, event: 'prompt_drop', text });
 			break;
 		}

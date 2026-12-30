@@ -4,6 +4,7 @@
 // worth double. Pure; unit tested.
 import { tuning } from './config';
 import type { Game, GamePrompt, WeekendSchedule } from './types';
+import { isRoutePrompt } from './route';
 
 const W = tuning.allNight;
 
@@ -18,6 +19,35 @@ export function assignWaves(list: GamePrompt[]): GamePrompt[] {
 		const base: GamePrompt = { ...p, wave, points, unlockedAt: wave === 0 ? (p.unlockedAt ?? null) : null, lastCall: undefined };
 		return lastCall ? { ...base, lastCall: true } : base;
 	});
+}
+
+/**
+ * Timed drops: a few prompts at a time. Drop 0 opens at Start, then one drop every few
+ * minutes; the final drop counts double. Road trip prompts tied to a place on the drive
+ * keep opening by distance, outside the drops.
+ */
+export function assignDrops(list: GamePrompt[], size: number): GamePrompt[] {
+	const n = Math.max(1, Math.round(size));
+	let i = 0;
+	const tagged = list.map((p) => (isRoutePrompt(p) ? { p, wave: undefined as number | undefined } : { p, wave: Math.floor(i++ / n) }));
+	const last = Math.max(0, ...tagged.map((t) => t.wave ?? 0));
+	return tagged.map(({ p, wave }) => {
+		if (wave === undefined) return p;
+		const lastCall = last > 0 && wave === last;
+		const points = tuning.points[p.difficulty] * (lastCall ? tuning.drops.lastMultiplier : 1);
+		const base: GamePrompt = { ...p, wave, points, unlockedAt: wave === 0 ? (p.unlockedAt ?? null) : null, lastCall: undefined };
+		return lastCall ? { ...base, lastCall: true } : base;
+	});
+}
+
+/** When a prompt opened (drop 0 opens at Start). */
+export const openedAt = (game: Pick<Game, 'startedAt'>, p: Pick<GamePrompt, 'unlockedAt' | 'wave'>) => p.unlockedAt ?? ((p.wave ?? 0) === 0 ? game.startedAt : null);
+
+/** In a timed-drops game: when the bonus for this prompt runs out (the next drop is due), or null. */
+export function dropBonusEnds(game: Pick<Game, 'startedAt' | 'drops'>, p: Pick<GamePrompt, 'unlockedAt' | 'wave'>): number | null {
+	if (!game.drops || p.wave === undefined) return null;
+	const at = openedAt(game, p);
+	return at == null ? null : at + game.drops.minutes * 60_000;
 }
 
 /** Weekend apart: split the list into batches; batch 1 opens at Start and the last counts double. */
@@ -59,8 +89,9 @@ export function scheduleProblem(s: WeekendSchedule, now = Date.now()): string | 
 }
 
 /** What the host character announces when a wave drops. */
-export function waveLine(opened: GamePrompt[], label?: string): string {
+export function waveLine(opened: GamePrompt[], label?: string, drops = false): string {
 	const last = opened.some((p) => p.lastCall);
+	if (drops) return last ? `the final drop: ${opened.length} prompts, double points, first good photo gets a bonus` : `a new drop of ${opened.length} prompts: first good photo gets a bonus`;
 	if (label) return `the ${label} batch: ${opened.length} prompts${last ? ', double points' : ''}`;
 	return last ? `last call: ${opened.length} prompts, double points` : `a new wave of ${opened.length} prompts`;
 }
@@ -81,8 +112,9 @@ export function nextWave(prompts: GamePrompt[]): number | null {
 }
 
 /** When a wave is due, counted from the start of the hunt. */
-export function waveDueAt(game: Pick<Game, 'startedAt' | 'schedule'>, wave: number): number | null {
+export function waveDueAt(game: Pick<Game, 'startedAt' | 'schedule'> & Partial<Pick<Game, 'drops'>>, wave: number): number | null {
 	if (game.schedule) return game.schedule.batchAt[wave - 1] ?? null;
+	if (game.drops) return game.startedAt != null ? game.startedAt + wave * game.drops.minutes * 60_000 : null;
 	return game.startedAt != null ? game.startedAt + wave * W.waveMinutes * 60_000 : null;
 }
 
@@ -90,7 +122,7 @@ export function waveDueAt(game: Pick<Game, 'startedAt' | 'schedule'>, wave: numb
  * Drop a wave: by time (only once it's due) or by the host (any time). Waves drop
  * in order. Returns the new prompts and how many opened, or null if nothing to do.
  */
-export function openWave(game: Pick<Game, 'prompts' | 'startedAt' | 'schedule'>, wave: number, how: 'time' | 'host', now = Date.now()): { prompts: GamePrompt[]; opened: GamePrompt[] } | null {
+export function openWave(game: Pick<Game, 'prompts' | 'startedAt' | 'schedule'> & Partial<Pick<Game, 'drops'>>, wave: number, how: 'time' | 'host', now = Date.now()): { prompts: GamePrompt[]; opened: GamePrompt[] } | null {
 	if (nextWave(game.prompts) !== wave) return null;
 	const due = waveDueAt(game, wave);
 	if (how === 'time' && (due === null || now < due)) return null;

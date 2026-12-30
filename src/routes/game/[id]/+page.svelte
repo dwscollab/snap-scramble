@@ -12,7 +12,7 @@
 	import PresetPicker from '$lib/components/PresetPicker.svelte';
 	import { getCharacter } from '$lib/content/characters';
 	import { occasions, tuning } from '$lib/game/config';
-	import { canFavorite, photoFor, photoView, teamMembers, teamOf, timeLeftMs, veilFor } from '$lib/game/rules';
+	import { canFavorite, photoFor, photoView, sameSide, teamMembers, teamOf, timeLeftMs, veilFor } from '$lib/game/rules';
 	import TeamPanel from '$lib/components/TeamPanel.svelte';
 	import HostPlayers from '$lib/components/HostPlayers.svelte';
 	import { GameSession } from '$lib/game/session.svelte';
@@ -20,7 +20,7 @@
 	import { flush, onQueueChange, onQueueError } from '$lib/photo/queue';
 	import { demoDrive, demoLocation } from '$lib/photo/location';
 	import { isLocked, isRoutePrompt, kmAhead, milesLabel, shouldUnlock } from '$lib/game/route';
-	import { batchLabel, nextWave, waveDueAt } from '$lib/game/waves';
+	import { batchLabel, dropBonusEnds, nextWave, waveDueAt } from '$lib/game/waves';
 	import { isMock } from '$lib/services/env';
 	import { ui } from '$lib/ui/theme.svelte';
 
@@ -137,6 +137,20 @@
 	const waveDue = $derived(game && wave !== null ? waveDueAt(game, wave) : null);
 	const foundCount = $derived(game && meId ? game.prompts.filter((p) => photoFor(session.snapshot!, meId!, p.id)?.status === 'pass').length : 0);
 	const waveName = $derived(game && wave !== null ? batchLabel(game, wave) : null);
+	/** m:ss for a countdown. */
+	const clock = (msLeft: number) => {
+		const t = Math.max(0, Math.ceil(msLeft / 1000));
+		return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+	};
+	/** Timed drops: who got the bonus on this prompt, or how long is left to get it. */
+	function bonusTag(p: GamePrompt): string | null {
+		if (!game?.drops || !s) return null;
+		const ends = dropBonusEnds(game, p);
+		if (ends === null) return null;
+		const first = s.photos.filter((x) => x.promptId === p.id && x.status === 'pass').sort((a, b) => a.createdAt - b.createdAt)[0];
+		if (first) return first.createdAt <= ends ? (meId && sameSide(game, first.playerId, meId) ? `+${tuning.drops.bonus} bonus: yours` : `+${tuning.drops.bonus} bonus: ${session.nickname(first.playerId)}`) : null;
+		return now < ends ? `+${tuning.drops.bonus} if first · ${clock(ends - now)}` : null;
+	}
 	const dueText = (t: number) =>
 		t - now > 3 * 60 * 60_000 ? `opens ${new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : `in about ${Math.max(1, Math.ceil((t - now) / 60000))} min.`;
 	const waveSent = new Set<number>();
@@ -238,10 +252,13 @@
 {#snippet comingUp()}
 	{#if game && game.status === 'live' && wave !== null}
 		<section class="panel stack coming" aria-labelledby="wave-title">
-			<h2 id="wave-title">{waveName ? `Next batch: ${waveName}` : waveIsLast ? 'Last call is coming' : 'Next wave'}</h2>
+			<h2 id="wave-title">{waveName ? `Next batch: ${waveName}` : game.drops ? (waveIsLast ? 'Final drop' : 'Next drop') : waveIsLast ? 'Last call is coming' : 'Next wave'}</h2>
+			{#if game.drops && waveDue !== null && waveDue > now}
+				<p class="countdown" role="timer" aria-label="Next drop in {clock(waveDue - now)}">{clock(waveDue - now)}</p>
+			{/if}
 			<p class="small">
-				{waveSize} new {waveSize === 1 ? 'prompt' : 'prompts'}{waveIsLast ? ', worth double' : ''}
-				{waveDue !== null && waveDue > now ? dueText(waveDue) : 'any moment now.'}
+				{waveSize} new {waveSize === 1 ? 'prompt' : 'prompts'}{waveIsLast ? ', worth double' : ''}{game.drops ? `. First good photo on each gets +${tuning.drops.bonus}.` : ''}
+				{#if !game.drops}{waveDue !== null && waveDue > now ? dueText(waveDue) : 'any moment now.'}{:else if waveDue === null || waveDue <= now}Any moment now.{/if}
 			</p>
 			{#if session.isHost}<button class="btn small quiet" onclick={dropWaveNow}>{waveName ? 'Open it now' : 'Drop it now'}</button>{/if}
 		</section>
@@ -412,7 +429,8 @@
 									<span class="pmeta">
 										<span class="tag">{p.points} pts</span>
 										{#if p.place}<span class="tag">{isMystery(p) && st !== 'pass' ? placeLabel(p) : `${isRoutePrompt(p) ? 'Drive' : 'Near'} · ${p.place.name}`}</span>{/if}
-										{#if p.lastCall}<span class="tag strong">Last call · 2×</span>{/if}
+										{#if p.lastCall}<span class="tag strong">{game.drops ? 'Final drop · 2×' : 'Last call · 2×'}</span>{/if}
+										{#if bonusTag(p)}<span class="tag bonus">{bonusTag(p)}</span>{/if}
 										{#if p.involvesPeople}<span class="tag">Ask first</span>{/if}
 										{#if st === 'pass'}<span class="tag strong">Counted</span>{:else if st === 'voting'}<span class="tag">Vote</span>{:else if st === 'judging'}<span class="tag">Judging</span>{:else if st === 'host'}<span class="tag">Host call</span>{:else if st === 'fail'}<span class="tag">Try again</span>{/if}
 									</span>
@@ -666,6 +684,17 @@
 		font-size: 0.75rem;
 		padding: 3px 8px;
 		border-radius: 999px;
+	}
+	.countdown {
+		margin: 0;
+		font-size: 2.5rem;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+	}
+	.tag.bonus {
+		background: var(--accent);
+		color: var(--on-accent, #fff);
 	}
 	.scores {
 		width: 100%;

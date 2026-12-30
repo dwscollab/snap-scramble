@@ -36,6 +36,7 @@ export function rowToGame(r: any): Game {
 		afterDark: s.afterDark ?? false,
 		allowTeams: s.allowTeams ?? false,
 		players: s.players ?? undefined,
+		drops: s.drops ?? null,
 		about: s.about ?? undefined,
 		crew: s.crew ?? undefined,
 		status: r.status,

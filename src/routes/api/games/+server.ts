@@ -50,6 +50,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					afterDark: settings.afterDark,
 					allowTeams: !!settings.allowTeams && settings.occasion !== 'solo',
 					players: ['two', 'small', 'group'].includes(settings.players ?? '') ? settings.players : null,
+					drops: settings.drops && settings.occasion !== 'weekend' && settings.occasion !== 'solo' ? { size: Math.min(6, Math.max(1, Math.round(Number(settings.drops.size) || 3))), minutes: Math.min(120, Math.max(5, Math.round(Number(settings.drops.minutes) || 15))) } : null,
 					about: typeof settings.about === 'string' ? settings.about.slice(0, 140) : null
 				},
 				prompts: clean

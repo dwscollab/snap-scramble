@@ -343,7 +343,7 @@ export function createMockBackend(): Backend {
 			if (!s || s.game.status !== 'live') return;
 			const res = openWave(s.game, wave, how);
 			if (!res) return;
-			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { ...hostContext(s), prompt: waveLine(res.opened, batchLabel(s.game, wave) ?? undefined) } });
+			const text = await ai.line({ characterId: s.game.characterId, rating: s.game.rating, event: 'prompt_drop', vars: { ...hostContext(s), prompt: waveLine(res.opened, batchLabel(s.game, wave) ?? undefined, !!s.game.drops) } });
 			await mutate(gameId, (cur) => {
 				const again = openWave(cur.game, wave, how);
 				if (!again) return;

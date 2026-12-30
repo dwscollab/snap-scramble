@@ -35,7 +35,9 @@ export const tuning = {
 	/** Solo explorer: how far you'll go (km), how many places, and how close a photo must be. */
 	solo: { radiusChoices: [1.6, 3.2, 8], placeCounts: [6, 8, 10], placeRadiusKm: 0.4, parkRadiusKm: 0.8 },
 	/** Signed-in hosts stay signed in on their phone this long, then sign in again. */
-	signInDays: 30
+	signInDays: 30,
+	/** Timed drops: prompts per drop, minutes between drops, and the bonus for the first good photo before the next drop. */
+	drops: { sizes: [2, 3, 4], minutes: [10, 15, 20, 30], bonus: 10, lastMultiplier: 2 }
 };
 
 /**
