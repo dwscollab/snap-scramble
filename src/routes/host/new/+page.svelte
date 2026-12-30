@@ -10,7 +10,7 @@
 	import { charactersFor, defaultCharacterFor } from '$lib/content/characters';
 	import { adultPackFor, defaultPacks, library, packsFor } from '$lib/content/prompts';
 	import { occasions, ratingLabels, tuning } from '$lib/game/config';
-	import { buildPromptList, customPrompt, personalDetailIssue, swapPrompt } from '$lib/game/promptlist';
+	import { buildPromptList, customPrompt, personalDetailIssue, playersFor, swapPrompt } from '$lib/game/promptlist';
 	import { distanceKm, makeId } from '$lib/game/rules';
 	import { durationLabel, isRoutePrompt, milesLabel } from '$lib/game/route';
 	import { assignBatches, assignWaves, defaultWeekend, scheduleProblem } from '$lib/game/waves';
@@ -40,6 +40,12 @@
 	let timerMinutes = $state<number | null>(null);
 	let hostPlays = $state(true);
 	let allowTeams = $state(false);
+	type Who = 'two' | 'small' | 'group';
+	let players = $state<Who | undefined>(undefined);
+	let whoPicked = $state(false);
+	let about = $state('');
+	// a name like "date nite" means two people, until the host picks otherwise
+	const who = $derived<Who | undefined>(whoPicked ? players : (playersFor({ players: undefined, title }) ?? players));
 	let judging = $state<Judging>('ai_votes');
 	let characterId = $state(defaultCharacterFor('family', 'road_trip'));
 	/** Once the host picks a character, setup stops choosing one for them. */
@@ -308,6 +314,8 @@
 		timerMinutes,
 		hostPlays: occasion === 'solo' ? true : hostPlays,
 		allowTeams: occasion === 'solo' ? false : allowTeams,
+		players: occasion === 'solo' ? undefined : who,
+		about: about.trim().slice(0, 140) || undefined,
 		judging: occasion === 'solo' ? 'ai_only' : !hostPlays && judging === 'votes' ? 'ai_votes' : judging,
 		characterId,
 		destination,
@@ -328,7 +336,7 @@
 	let customError = $state<string | null>(null);
 
 	// Rebuild only when something that changes which prompts fit changes (keeps swaps and custom prompts otherwise).
-	const listKey = $derived(JSON.stringify([community.length, occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
+	const listKey = $derived(JSON.stringify([who ?? null, about.trim(), community.length, occasion, rating, packs, promptCount, destination?.name ?? null, route?.spots.map((x) => x.name) ?? null, explorePlaces.map((x) => x.name), prideSpots.map((x) => x.name)]));
 	let spares = $state<GamePrompt[]>([]);
 	let draftFailed = $state(false);
 	let draftWhy = $state<string | undefined>(undefined);
@@ -449,6 +457,16 @@
 				{/each}
 			</div>
 			<label class="field"><span>Game name</span><input type="text" maxlength="60" placeholder={settings.title} bind:value={title} /></label>
+			{#if !isSolo}
+				<div class="field"><span>Who's playing</span>
+					<div class="chips">
+						{#each [['two', 'Just two of us'], ['small', '3 to 5'], ['group', '6 or more']] as [id, label] (id)}
+							<button class="chip" aria-pressed={who === id} onclick={() => ((players = id as Who), (whoPicked = true))}>{label}</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
+			<label class="field"><span>What's going on (optional)</span><input type="text" maxlength="140" placeholder={isSolo ? 'Biking the coast trail' : who === 'two' ? 'Date night, loser buys dessert' : 'Mia’s 30th, college friends'} bind:value={about} /></label>
 			{#if isSolo}
 				<div class="field"><span>Where</span>
 					<button class="btn quiet" onclick={useMyLocation} disabled={finding}>{finding && !exploreCenter ? 'Finding you…' : 'Use my location'}</button>

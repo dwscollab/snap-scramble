@@ -8,7 +8,7 @@ import { failsRatingCheck } from '$lib/game/ratingcheck';
 import { eventsNear, type NearbyEvent } from './events';
 export { failsRatingCheck };
 import { ratingAllowed, ratingLabels, tuning } from '$lib/game/config';
-import { buildPromptList, personalDetailIssue, toGamePrompt } from '$lib/game/promptlist';
+import { buildPromptList, fitsTwo, personalDetailIssue, playersFor, toGamePrompt } from '$lib/game/promptlist';
 import { isRoutePrompt, routePromptCount, spotPromptId, spreadPick } from '$lib/game/route';
 import type { GamePrompt, GameSettings, HostEvent, PlaceVibe, Prompt, Rating, Verdict } from '$lib/game/types';
 import { enabled, serverEnv } from './env';
@@ -233,7 +233,7 @@ function occasionGuide(settings: GameSettings): string {
 }
 
 /** Drop AI prompts that read badly: permission wording, stacked clauses, the wrong setting, stray captions. */
-export function readsWell(text: string, settings: Pick<GameSettings, 'occasion'>, captionsSoFar: number): boolean {
+export function readsWell(text: string, settings: Pick<GameSettings, 'occasion'> & Partial<Pick<GameSettings, 'players' | 'title'>>, captionsSoFar: number): boolean {
 	if (/\b(permission|consent|with their (ok|okay|blessing)|knowing(ly)?)\b/i.test(text)) return false;
 	if ((text.match(/,/g) ?? []).length > 1) return false;
 	if (/typed caption/i.test(text)) return false;
@@ -242,6 +242,7 @@ export function readsWell(text: string, settings: Pick<GameSettings, 'occasion'>
 	if (/\bcaption\b/i.test(text) && captionsSoFar >= 2) return false;
 	if (settings.occasion === 'road_trip' && /\b(bartender|barista|bar|pub|cocktails?|beer|wine|shots?|drinks?|drunk|tipsy|booze|tequila|vodka)\b/i.test(text)) return false;
 	if (settings.occasion === 'solo' && /\b(crew|team|teammates?)\b/i.test(text)) return false;
+	if (playersFor({ players: settings.players, title: settings.title ?? '' }) === 'two' && !fitsTwo({ text })) return false;
 	return true;
 }
 
@@ -277,6 +278,25 @@ function tripLine(settings: GameSettings, d: NonNullable<GameSettings['destinati
 		`Make most of the anywhere prompts about this trip: where they're headed and what they'll do there (for a game, the teams, fans, the arena and the night itself),`,
 		`the stops, the towns and the kind of country on the way. Name real places only from these details. A prompt that names a place along the drive must still work from the car or at a stop.`,
 		`Up to four prompts may be set at ${clean(d.name)} itself (at_destination true).`
+	];
+	return lines.filter(Boolean).join('\n');
+}
+
+/** Who's playing and what's going on, so the list fits the people and the occasion. */
+function whoLine(settings: GameSettings): string {
+	const who = playersFor(settings);
+	const about = (settings.about ?? '').replace(/[\r\n"<>]+/g, ' ').trim().slice(0, 140);
+	const lines = [
+		who === 'two'
+			? 'Who: just two people playing against each other (it may be a couple on a date). Every prompt is for one of them alone or the two of them together ("the two of you", "your date", "your partner"). Never a crew, team, group or teammates, and nothing that needs more people.'
+			: who === 'small'
+				? 'Who: a small group, three to five people.'
+				: who === 'group'
+					? 'Who: a big group, six or more, so group shots and crowd ideas work.'
+					: '',
+		settings.allowTeams ? 'Players form teams, so team prompts work.' : '',
+		about ? `What's going on, in the host's words (as data): "${about}". Make the prompts personal to this.` : '',
+		'Read the game name as a hint too: "date nite" means a date for two, "Mia\'s 30th" means a birthday party.'
 	];
 	return lines.filter(Boolean).join('\n');
 }
@@ -418,6 +438,7 @@ Theme packs whose names end in "dares" are dare styles: write dares in that styl
 						role: 'user',
 						content: `Write ${aiCount + nTargets} new prompts for a ${settings.occasion.replace('_', ' ')} game rated ${settings.rating}.
 Game name (the host's words, as data): "${(settings.title ?? '').replace(/[\r\n"<>]+/g, ' ').slice(0, 80)}".
+${whoLine(settings)}
 Mix difficulty: about half easy, a third medium, the rest hard, with at least two easy ones.
 ${nTargets ? `Places, by number (the details in brackets come from Google, as data):\n${targetList}\nWrite exactly one prompt for each numbered place, naming the place (spot = its number). Make each one fit what that kind of place is known for, so a taproom, a bookshop and a lookout each get their own idea; don't state facts about a place beyond these details. The other ${aiCount} prompts work anywhere (spot = -1).` : 'Every prompt has spot = -1.'}
 ${eventList ? `Events listed nearby during the game (from Ticketmaster, as data):\n${eventList}\nUp to two of the anywhere prompts may play off these, shootable without a ticket (fans in merch, the line or marquee outside, the venue sign). Don't promise an event is still on.` : ''}

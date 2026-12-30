@@ -19,16 +19,26 @@ function shuffle<T>(arr: T[], rand: () => number): T[] {
 /** Prompts written for a group ("your crew", "a teammate") don't fit someone exploring alone. */
 const GROUP_WORDS = /\b(crew|crews|team|teams|teammates?|your group|everyone in)\b/i;
 export const fitsSolo = (p: Pick<Prompt, 'text' | 'duo'>) => !GROUP_WORDS.test(p.text) && !p.duo;
+/** Two people head to head: prompts for one of you or both of you, never a crew. ("The home team's colors" is fine.) */
+const CREW_WORDS = /\b(crew|crews|teammates?|your team|whole team|your group|the group|everyone in|everyone)\b/i;
+export const fitsTwo = (p: Pick<Prompt, 'text'>) => !CREW_WORDS.test(p.text);
+/** A title that says it's two people ("date nite", "anniversary trip"). */
+export const soundsLikeTwo = (title?: string | null) =>
+	/\b(date|dates|couples?|two of us|us two|just us|honeymoon|anniversary|babymoon|valentines?)\b/i.test(title ?? '');
+/** How many are playing: what the host picked, or two when the game's name says so. */
+export const playersFor = (s: Pick<GameSettings, 'players' | 'title'>): GameSettings['players'] => s.players ?? (soundsLikeTwo(s.title) ? 'two' : undefined);
 /** Explicit poses stay at home parties and weekend games: never at a bar or out alone. */
 const fitsSetting = (p: Pick<Prompt, 'privateOnly'>, occasion?: GameSettings['occasion']) => !p.privateOnly || occasion === 'party' || occasion === 'weekend';
 
-export function eligiblePrompts(settings: Pick<GameSettings, 'rating' | 'packs' | 'destination'> & { occasion?: GameSettings['occasion'] }, pool: Prompt[] = library): Prompt[] {
+export function eligiblePrompts(settings: Pick<GameSettings, 'rating' | 'packs' | 'destination'> & Partial<Pick<GameSettings, 'occasion' | 'players' | 'title'>>, pool: Prompt[] = library): Prompt[] {
+	const two = playersFor({ players: settings.players, title: settings.title ?? '' }) === 'two';
 	return pool.filter(
 		(p) =>
 			settings.packs.includes(p.pack) &&
 			ratingAllowed(p.rating, settings.rating) &&
 			(p.location !== 'destination' || !!settings.destination) &&
 			(settings.occasion !== 'solo' || fitsSolo(p)) &&
+			(!two || fitsTwo(p)) &&
 			fitsSetting(p, settings.occasion)
 	);
 }

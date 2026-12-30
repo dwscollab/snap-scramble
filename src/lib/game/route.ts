@@ -199,7 +199,7 @@ const townTemplates: Template[] = [
 const landmarkTemplates: Template[] = [
 	{ text: (n) => `${n}, from the car window`, type: 'place', difficulty: 'medium', passengersOnly: true },
 	{ text: (n) => `A thumbs up in front of ${n}`, type: 'place', difficulty: 'medium', passengersOnly: true },
-	{ text: (n) => `Your team with ${n} behind you, at a stop`, type: 'group', difficulty: 'hard', passengersOnly: false, involvesPeople: true }
+	{ text: (n) => `A selfie with ${n} behind you, at a stop`, type: 'group', difficulty: 'hard', passengersOnly: false }
 ];
 
 function hash(s: string): number {

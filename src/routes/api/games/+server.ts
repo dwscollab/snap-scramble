@@ -48,7 +48,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					explore: settings.occasion === 'solo' ? (settings.explore ?? null) : null,
 					spots: Array.isArray(settings.spots) ? settings.spots.slice(0, 3) : null,
 					afterDark: settings.afterDark,
-					allowTeams: !!settings.allowTeams && settings.occasion !== 'solo'
+					allowTeams: !!settings.allowTeams && settings.occasion !== 'solo',
+					players: ['two', 'small', 'group'].includes(settings.players ?? '') ? settings.players : null,
+					about: typeof settings.about === 'string' ? settings.about.slice(0, 140) : null
 				},
 				prompts: clean
 			})

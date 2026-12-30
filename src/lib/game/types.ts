@@ -191,6 +191,10 @@ export interface GameSettings {
 	afterDark: boolean;
 	/** Players can start teams (each with a team lead) or ask to join one. */
 	allowTeams?: boolean;
+	/** How many are playing: two people head to head, a small group, or a big group. */
+	players?: 'two' | 'small' | 'group';
+	/** The host's own words on what's going on ("date night downtown"), for more personal prompts. */
+	about?: string;
 }
 
 /** A team players started in a game. The team lead approves who joins. */

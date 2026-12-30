@@ -22,3 +22,19 @@ describe('AI prompts that read well', () => {
 		expect(readsWell('Your crew on a bench', { occasion: 'solo' }, 0)).toBe(false);
 	});
 });
+
+describe('two-person games', () => {
+	it('drop crew prompts when the game is for two, by setting or by name', async () => {
+		const { readsWell } = await import('./ai');
+		expect(readsWell('Your crew as a band album cover', { occasion: 'night_out', players: 'two' }, 0)).toBe(false);
+		expect(readsWell('Your crew as a band album cover', { occasion: 'night_out', title: 'date nite' }, 0)).toBe(false);
+		expect(readsWell('The two of you as a band album cover', { occasion: 'night_out', title: 'date nite' }, 0)).toBe(true);
+		expect(readsWell('Your crew as a band album cover', { occasion: 'night_out', title: 'Mia birthday' }, 0)).toBe(true);
+	});
+	it('the library leaves out group prompts for two', async () => {
+		const { eligiblePrompts } = await import('$lib/game/promptlist');
+		const two = eligiblePrompts({ rating: 'family', packs: ['town', 'car', 'hockey'], destination: null, occasion: 'road_trip', title: 'Date nite drive' });
+		expect(two.length).toBeGreaterThan(20);
+		expect(two.filter((p) => /\b(crew|teammates?|your team)\b/i.test(p.text))).toEqual([]);
+	});
+});
