@@ -427,7 +427,7 @@
 						<div class="feeditem">
 							<InstantPrint src={session.url(p)} caption={session.promptText(p.promptId)} by={session.nickname(p.playerId)} stamp={stampFor(p)} status={p.status} width="100%" tilt={tilt(p.id)} {...veilFor(viewOf(p))} shareable={p.status === 'pass'} />
 							{#if p.placeCheck === 'out'}<p class="reason small">Too far from the place.</p>{/if}
-							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.judging !== 'votes'}
+							{#if p.status === 'pass' && p.playerId !== meId && !p.hostRuling && playing && game.hostPlays && game.judging !== 'votes'}
 								<button class="btn small quiet" onclick={() => act((b) => b.challenge(game.id, p.id, meId!))}>Challenge</button>
 							{/if}
 						</div>

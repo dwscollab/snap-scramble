@@ -33,7 +33,14 @@ export function placeCheck(place: Place | null, loc: PhotoLocation | null): Phot
 }
 
 /** Players who may vote on a photo: everyone but the photo's owner (prototype: each player is a team). */
+/**
+ * How photos are judged in practice. When the host isn't playing, only the host and
+ * the AI judge: players never vote, so "Group votes" becomes "AI, then the host".
+ */
+export const judgingFor = (game: Pick<Game, 'judging' | 'hostPlays'>): Game['judging'] => (!game.hostPlays && game.judging === 'votes' ? 'ai_votes' : game.judging);
+
 export function eligibleVoters(photo: Photo, players: Player[], game: Game): Player[] {
+	if (!game.hostPlays) return []; // the host and the AI judge; players don't vote
 	return players.filter((p) => {
 		if (p.id === photo.playerId) return false;
 		if (p.isHost && !game.hostPlays) return false; // a non-playing host rules instead
@@ -55,15 +62,16 @@ export function resolvePhoto(photo: Photo, votes: Vote[], players: Player[], gam
 		if (!(game.hostPlays && host && host.id === photo.playerId)) return 'host';
 	}
 	if (photo.placeCheck === 'out') return 'fail';
-	if (game.judging !== 'votes' && !photo.judge && !photo.challenged) return 'judging';
+	const judging = judgingFor(game);
+	if (judging !== 'votes' && !photo.judge && !photo.challenged) return 'judging';
 
 	const verdict: Verdict | null = photo.judge?.verdict ?? null;
 	let needsReview: boolean;
-	if (game.judging === 'votes') needsReview = true;
+	if (judging === 'votes') needsReview = true;
 	else needsReview = photo.challenged || verdict !== 'pass';
 
 	if (!needsReview) return 'pass';
-	if (game.judging === 'ai_only' && !photo.challenged) {
+	if (judging === 'ai_only' && !photo.challenged) {
 		if (verdict === 'fail') return 'fail';
 		// unsure in AI-only: the host settles it
 		return 'host';

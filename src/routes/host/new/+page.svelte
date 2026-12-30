@@ -306,7 +306,7 @@
 		promptCount,
 		timerMinutes,
 		hostPlays: occasion === 'solo' ? true : hostPlays,
-		judging: occasion === 'solo' ? 'ai_only' : judging,
+		judging: occasion === 'solo' ? 'ai_only' : !hostPlays && judging === 'votes' ? 'ai_votes' : judging,
 		characterId,
 		destination,
 		route: occasion === 'road_trip' ? route : null,
@@ -642,12 +642,13 @@
 			{:else}
 			<div class="field"><span>Judging</span>
 				<div class="chips">
-					<button class="chip" aria-pressed={judging === 'ai_votes'} onclick={() => (judging = 'ai_votes')}>AI, then vote</button>
-					<button class="chip" aria-pressed={judging === 'votes'} onclick={() => (judging = 'votes')}>Group votes</button>
+					<button class="chip" aria-pressed={judging === 'ai_votes' || (!hostPlays && judging === 'votes')} onclick={() => (judging = 'ai_votes')}>{hostPlays ? 'AI, then vote' : 'AI, then you'}</button>
+					{#if hostPlays}<button class="chip" aria-pressed={judging === 'votes'} onclick={() => (judging = 'votes')}>Group votes</button>{/if}
 					<button class="chip" aria-pressed={judging === 'ai_only'} onclick={() => (judging = 'ai_only')}>AI only</button>
 				</div>
 			</div>
 			<label class="check"><input type="checkbox" bind:checked={hostPlays} /><span>I'm playing too</span></label>
+			{#if !hostPlays}<p class="muted small">You and the AI judge every photo. Players don't vote.</p>{/if}
 			{/if}
 			<div class="field"><span>Host</span>
 				<div class="chips">{#each cast as c (c.id)}<button class="chip" aria-pressed={characterId === c.id} onclick={() => ((characterId = c.id), (hostPicked = true))}>{c.name}</button>{/each}</div>

@@ -256,3 +256,22 @@ describe('blur test caption', async () => {
 		expect(blurReason({ judge: { verdict: 'pass', reason: '' } } as never)).toBeNull();
 	});
 });
+
+describe('host not playing', async () => {
+	const { resolvePhoto, eligibleVoters } = await import('./rules');
+	const players = [{ id: 'h', isHost: true }, { id: 'a', isHost: false }, { id: 'b', isHost: false }] as never[];
+	const photo = (judge: unknown, extra = {}) => ({ id: 'x', playerId: 'a', judge, hostRuling: null, placeCheck: null, challenged: false, ...extra }) as never;
+	it('only the host and the AI judge; players never vote', () => {
+		for (const judging of ['ai_votes', 'votes', 'ai_only'] as const) {
+			const g = { rating: 'family', hostPlays: false, judging } as never;
+			expect(eligibleVoters(photo(null), players, g)).toEqual([]);
+			expect(resolvePhoto(photo({ verdict: 'pass', reason: '' }), [], players, g)).toBe('pass');
+			expect(resolvePhoto(photo({ verdict: 'unsure', reason: '' }), [], players, g)).toBe('host');
+			expect(resolvePhoto(photo({ verdict: 'pass', reason: '' }, { hostRuling: 'fail' }), [], players, g)).toBe('fail');
+		}
+	});
+	it('a playing host keeps group votes', () => {
+		const g = { rating: 'family', hostPlays: true, judging: 'votes' } as never;
+		expect(resolvePhoto(photo({ verdict: 'pass', reason: '' }), [], players, g)).toBe('voting');
+	});
+});

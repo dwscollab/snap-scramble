@@ -326,7 +326,7 @@ export function createMockBackend(): Backend {
 		async challenge(gameId, photoId) {
 			await mutate(gameId, (s) => {
 				const p = s.photos.find((x) => x.id === photoId);
-				if (p && p.status === 'pass' && !p.hostRuling) p.challenged = true;
+				if (p && s.game.hostPlays && p.status === 'pass' && !p.hostRuling) p.challenged = true;
 			});
 		},
 

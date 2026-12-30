@@ -61,6 +61,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		}
 		case 'challenge': {
 			if (!player) error(403, 'Only players can challenge');
+			if (!s.game.hostPlays) error(403, 'The host and the AI judge this game');
 			await db.from('photos').update({ challenged: true }).eq('id', body.photoId).eq('game_id', s.game.id).is('host_ruling', null);
 			break;
 		}
