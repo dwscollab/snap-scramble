@@ -13,11 +13,13 @@ export const GET: RequestHandler = async ({ request }) => {
 	const db = supabaseAdmin();
 	const { error: e } = await db.rpc('keepalive');
 	let deleted = 0;
-	const { data: old } = await db.from('games').select('id').lt('delete_after', new Date().toISOString()).limit(20);
+	const { data: old, error: e2 } = await db.from('games').select('id').lt('delete_after', new Date().toISOString()).limit(20);
+	// a failed ping shows as a failed run in Vercel's cron log instead of a quiet 200
+	if (e || e2) return json({ ok: false, error: (e ?? e2)?.message }, { status: 500 });
 	for (const g of old ?? []) {
 		await deleteGamePhotos(g.id).catch(() => 0);
 		await db.from('games').delete().eq('id', g.id); // cascades to players, photos, votes and the key
 		deleted++;
 	}
-	return json({ ok: !e, deleted });
+	return json({ ok: true, deleted });
 };
